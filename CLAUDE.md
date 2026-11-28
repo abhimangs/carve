@@ -22,7 +22,7 @@ bun run check:images            # fail if a committed image differs from the cas
 bun run check                   # lint + both typechecks + tests + build; CI adds check:images on top
 bun run typecheck:fn            # tsc -p functions/tsconfig.json --noEmit (workers types)
 wrangler pages dev --port 8788  # only needed for the real AI mentor; needs OPENROUTER_API in .dev.vars
-bun run deploy                  # wrangler pages deploy --branch main --commit-dirty=true -> https://carve-a3h.pages.dev
+bun run deploy                  # wrangler pages deploy --branch main --commit-dirty=true -> https://carve-forensics.pages.dev
 ```
 
 `src/**/*.test.ts` is excluded from `tsconfig.app.json` because `bun:test` types aren't installed, so the build ignores tests.
