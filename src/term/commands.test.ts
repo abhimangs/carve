@@ -15,7 +15,7 @@ const caseById = (id: string): Loaded => {
 const LOADED: Record<string, Loaded> = {}
 for (const c of CASES) LOADED[c.id] = await loadCase(c)
 
-/** Every command run() accepts. whoami is accepted but absent from HELP, which is asserted below. */
+/** Every command run() accepts. */
 const ACCEPTED = ['ls', 'cd', 'pwd', 'cat', 'file', 'fls', 'istat', 'icat', 'blkls', 'carve', 'hexdump', 'strings', 'grep', 'exif', 'unzip', 'sha256sum', 'date', 'tag', 'open', 'clear', 'help', 'whoami']
 
 type Spy = { deleted: number; recovered: number; board: Map<string, string>; tagged: { target: Target; sha: string }[]; opened: Target[] }
