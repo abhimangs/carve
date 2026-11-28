@@ -53,7 +53,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           <a href="#top" className="font-mono text-sm font-bold tracking-[0.25em] text-amber">
             CARVE
           </a>
-          <ul className="hidden items-center gap-6 text-sm text-mute md:flex">
+          <ul className="hidden items-center gap-6 text-sm text-mute lg:flex">
             {SECTIONS.map(([id, label]) => (
               <li key={id}>
                 <a href={`#${id}`} className="transition hover:text-ink">
@@ -315,10 +315,59 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             <CommandRef />
           </div>
         </section>
+        <section id="faq" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_2fr]">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Questions</h2>
+            <p className="mt-3 max-w-[40ch] leading-relaxed text-mute">The short answers. The source has the long ones.</p>
+          </div>
+          <div className="divide-y divide-line border-y border-line">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="group py-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium marker:hidden">
+                  {q}
+                  <span aria-hidden className="font-mono text-faint transition group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="mt-3 max-w-[70ch] leading-relaxed text-mute">{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
 
-      <footer className="mx-auto flex max-w-7xl items-center gap-2 border-t border-line px-6 py-8 text-sm text-faint">
-        All cases are fictional. No real case data is used.
+      <footer className="border-t border-line">
+        <div className="mx-auto grid max-w-7xl gap-10 px-6 py-12 text-sm sm:grid-cols-[1.5fr_1fr_1fr]">
+          <div>
+            <span className="font-mono text-sm font-bold tracking-[0.25em] text-amber">CARVE</span>
+            <p className="mt-3 max-w-[40ch] leading-relaxed text-mute">A practice range for deleted-file recovery, metadata analysis and forensic timelines, on real byte-level disk images.</p>
+            <p className="mt-4 text-faint">All cases are fictional. No real case data is used.</p>
+          </div>
+          <nav aria-label="Sections">
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-faint">On this page</h2>
+            <ul className="mt-3 space-y-2">
+              {SECTIONS.map(([id, label]) => (
+                <li key={id}>
+                  <a href={`#${id}`} className="text-mute hover:text-ink">
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div>
+            <h2 className="text-[11px] font-semibold uppercase tracking-wider text-faint">Project</h2>
+            <ul className="mt-3 space-y-2">
+              {LINKS.map(([label, href]) => (
+                <li key={href}>
+                  <a href={href} className="text-mute hover:text-ink">
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
       </footer>
     </div>
   )
@@ -359,6 +408,25 @@ const SECTIONS: [id: string, label: string][] = [
   ['inside', 'Inside the image'],
   ['techniques', 'Techniques'],
   ['commands', 'Commands'],
+  ['faq', 'FAQ'],
+]
+
+const REPO = 'https://github.com/abhimangs/carve'
+const LINKS: [label: string, href: string][] = [
+  ['Source on GitHub', REPO],
+  ['Report a problem', `${REPO}/issues`],
+  ['The CS-01 brief', `${REPO}/blob/main/PROBLEM_STATEMENT.txt`],
+]
+
+const FAQ: [q: string, a: string][] = [
+  ['Is any of this real case data?', 'No. Every person, company, message and file is invented. Each case is a script of filesystem operations that is replayed into a fresh image, so nothing comes from a real device.'],
+  ['Can I use my own tools on the image?', `Yes. The workspace header has a download button for the raw ${IMAGE_KIB} KiB .img. Open it in xxd or any hex editor: block 0 is the superblock, block 1 the bitmap, blocks 2 to 17 the inode table (128 bytes each), and data starts at block 18.`],
+  ['Why does the workspace need a wide screen?', 'The terminal, the file explorer and the viewer sit side by side, which needs at least 1024 pixels. On a phone you can read everything on this page, but the cases open on a laptop or desktop.'],
+  ['Will the AI mentor just give me the answers?', `It can see the answer key, but it is told to coach one step at a time from what your session shows, and to give the full solution only if you ask for it outright. Every answered question costs ${W.question} points, and a question that fails is not charged.`],
+  ['Is my progress saved?', 'Yes, in this browser: your tags, timeline, revealed hints and mentor chat are kept per case. A session older than six hours is dropped when you reopen the case, because the server would not accept a run that long.'],
+  ['How do you stop cheating?', 'The answer key, the decoy list and the hint text never reach the browser: it gets the image and a short manifest. Every submission is graded again on the server, which also counts the hints and mentor questions itself instead of trusting the page.'],
+  ['What does the leaderboard keep?', 'The top 20 runs per case, one per name, keeping each name\'s best score; a tie goes to the faster run. Names can be up to 20 letters, digits, spaces, dots, dashes or underscores, in any script.'],
+  ['Is it open source?', 'Yes. The filesystem, the carver, the file formats, the shell, the cases and the grader are all in the repository linked below.'],
 ]
 
 const bestOf = (id: string) => {
