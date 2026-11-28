@@ -195,11 +195,14 @@ export default function Terminal({ ctx, banner, onRan, inject }: { ctx: Ctx; ban
     })
 
     // ponytail: xterm types through a hidden textarea, so any GUI click parks focus and typing dies.
-    // Take it back, except inside a field or on a key a focused control still needs (Space, Enter).
+    // Take it back for printable keys only. Tab and Shift+Tab must keep moving focus (they used to be pulled
+    // into the terminal, which made the tabs and Submit unreachable by keyboard), and any chord must stay with
+    // the page so Ctrl+C copies selected brief text instead of printing ^C. Space still belongs to a control.
     const onKey = (e: KeyboardEvent) => {
       const t = e.target
       if (!(t instanceof Element) || t.closest(TYPING)) return
-      if (t.closest(CONTROL) && (e.key === ' ' || e.key === 'Enter' || e.ctrlKey || e.metaKey || e.altKey)) return
+      if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === ' ' && t.closest(CONTROL)) return
       term.focus()
     }
     const onDown = (e: MouseEvent) => {
