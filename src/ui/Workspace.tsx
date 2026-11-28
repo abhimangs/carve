@@ -590,6 +590,7 @@ const Card = memo(function Card({ tag, i, onTime, onRemove }: { tag: Tag; i: num
   const idx = tag.candidates.findIndex((c: Candidate) => c.label === tag.pick)
   const custom = tag.pick === 'custom'
   const iso = tag.t !== null ? new Date(tag.t * 1000).toISOString().slice(0, 19) : ''
+  const [draft, setDraft] = useState<string | null>(null)
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }} className={`rounded border bg-raised ${isDragging ? 'z-10 border-amber shadow-lg' : 'border-line'}`}>
       <div className="flex items-start gap-2 p-2.5">
@@ -633,15 +634,24 @@ const Card = memo(function Card({ tag, i, onTime, onRemove }: { tag: Tag; i: num
                 className="mt-1.5 w-full rounded border border-line bg-bg px-2 py-1 font-mono text-[11px]"
                 aria-label={`Custom UTC time for ${tag.name}, format year-month-day hour minute second`}
               />
-              {/* Safari ignores step={1} on datetime-local, and the scoring tolerance is ±60s, so seconds must be typeable. */}
+              {/* Safari ignores step={1} on datetime-local, and the scoring tolerance is ±60s, so seconds must be typeable.
+                  The field shows the trainee's own draft while they type: it used to show the parsed time, so every
+                  half-typed value failed to parse, cleared the time and emptied the field, and only a paste got through. */}
               <input
-                value={iso}
+                value={draft ?? iso.replace('T', ' ')}
                 onChange={(e) => {
-                  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(e.target.value)
-                  onTime(m ? Math.floor(Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? '00'}Z`) / 1000) : null, 'custom')
+                  const v = e.target.value
+                  setDraft(v)
+                  if (!v.trim()) return onTime(null, 'custom')
+                  // Anchored, so a half-typed "23:04:4" keeps the last full time instead of committing 23:04:00.
+                  const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?\s*(?:UTC|Z)?$/i.exec(v.trim())
+                  const t = m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? '00'}Z`) : NaN
+                  if (Number.isFinite(t)) onTime(Math.floor(t / 1000), 'custom')
                 }}
+                onBlur={() => setDraft(null)}
+                aria-invalid={draft !== null && draft.trim() !== '' && draft.trim() !== iso.replace('T', ' ') ? true : undefined}
                 placeholder="YYYY-MM-DD HH:MM:SS UTC"
-                className="mt-1.5 w-full rounded border border-line bg-bg px-2 py-1 font-mono text-[11px]"
+                className="mt-1.5 w-full rounded border border-line bg-bg px-2 py-1 font-mono text-[11px] aria-[invalid]:border-amber/60"
                 aria-label={`Or type the UTC time for ${tag.name} as year, month, day, hour, minute, second`}
               />
             </>
