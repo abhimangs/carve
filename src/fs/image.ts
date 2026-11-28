@@ -44,7 +44,9 @@ export function buildImage(label: string, ops: Op[]) {
       for (let i = 0; i < n && ok; i++) ok = !disk.blockAllocated(s + i)
       if (!ok) continue
       for (let i = 0; i < n; i++) setBit(s + i, true)
-      cursor = s + n
+      // Only next-fit moves the cursor. A first-fit reuse write used to drag it back onto the freed area, so the next
+      // ordinary write also landed on freed blocks and could overwrite a file the case means to keep carvable.
+      if (!reuse) cursor = s + n
       return Array.from({ length: n }, (_, i) => s + i)
     }
     throw new Error('CarveFS: disk full')
@@ -100,6 +102,13 @@ export function buildImage(label: string, ops: Op[]) {
     return { parent, name: path.slice(i + 1) }
   }
 
+  /** A live path's inode. access and stomp on a missing path used to resolve to 0 and write into inode slot 0. */
+  const must = (path: string, op: string) => {
+    const ino = disk.resolve(path)
+    if (!ino) throw new Error(`CarveFS: cannot ${op} missing ${path}`)
+    return ino
+  }
+
   const unlink = (path: string, t: number) => {
     const { parent, name } = split(path)
     const ino = disk.resolve(path)
@@ -135,7 +144,7 @@ export function buildImage(label: string, ops: Op[]) {
         startOf[k] = disk.inode(ino).blocks[0]
       }
     } else if (op.op === 'access') {
-      times(disk.resolve(op.path), t, 'a')
+      times(must(op.path, 'access'), t, 'a')
     } else if (op.op === 'delete') {
       const ino = unlink(op.path, t)
       img[at(ino, 'flags')] = F_DEL
@@ -144,7 +153,7 @@ export function buildImage(label: string, ops: Op[]) {
       const ino = unlink(op.path, t)
       img.fill(0, at(ino, 'mode'), at(ino, 'mode') + INODE_SIZE)
     } else if (op.op === 'stomp') {
-      const ino = disk.resolve(op.path)
+      const ino = must(op.path, 'stomp')
       for (const [k, v] of Object.entries(op.set)) times(ino, unix(v), k)
     }
   }
