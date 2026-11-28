@@ -339,10 +339,10 @@ function Timer({ since }: { since: number }) {
 
 /* ---------------- Explorer ---------------- */
 
-type TreeEnv = { ctx: Ctx; reveal: boolean; onSelect: (t: Target) => void; exec: (c: string) => void; selected?: string }
+type TreeEnv = { ctx: Ctx; reveal: boolean; onSelect: (t: Target) => void; exec: (c: string) => void; selected?: string; overwritten: Map<number, boolean> }
 
 const TreeRow = memo(function TreeRow({ ino, name, path, depth, deleted, env }: { ino: number; name: string; path: string; depth: number; deleted?: boolean; env: TreeEnv }) {
-  const { ctx: { disk }, reveal, onSelect, exec, selected } = env
+  const { ctx: { disk }, reveal, onSelect, exec, selected, overwritten } = env
   const n = disk.inode(ino)
   const [open, setOpen] = useState(depth < 3)
   const hidden = name.startsWith('.') || n.hidden
@@ -370,7 +370,7 @@ const TreeRow = memo(function TreeRow({ ino, name, path, depth, deleted, env }: 
       <button onClick={openFile} className={`min-w-0 flex-1 truncate text-left ${deleted ? 'text-bad line-through decoration-bad/80' : hidden ? 'text-mute' : ''}`} title={deleted ? `Deleted: inode ${ino}. Click for istat` : path}>
         {name}
       </button>
-      {deleted && disk.overwritten(ino).length > 0 && <CircleHalf size={12} className="shrink-0 text-bad" role="img" aria-label="Blocks reallocated: partial recovery" />}
+      {deleted && overwritten.get(ino) && <CircleHalf size={12} className="shrink-0 text-bad" role="img" aria-label="Blocks reallocated: partial recovery" />}
       {deleted ? (
         <button onClick={() => exec(`icat ${ino}`)} className="text-[11px] text-amber opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100" title={`icat ${ino}`}>
           recover<span className="sr-only"> deleted file {name} (inode {ino})</span>
@@ -384,11 +384,11 @@ const TreeRow = memo(function TreeRow({ ino, name, path, depth, deleted, env }: 
   )
 })
 
-const Explorer = memo(function Explorer({ ctx, reveal, onToggleReveal, onSelect, exec, selected }: TreeEnv & { onToggleReveal: () => void }) {
+const Explorer = memo(function Explorer({ ctx, reveal, onToggleReveal, onSelect, exec, selected }: Omit<TreeEnv, 'overwritten'> & { onToggleReveal: () => void }) {
   // One inode table for the whole tree, instead of a 63-inode parse per deleted row per render.
   const all = useMemo(() => ctx.disk.inodes(), [ctx.disk])
   const overwritten = useMemo(() => new Map(all.map((n) => [n.ino, ctx.disk.overwritten(n.ino).length > 0])), [all, ctx.disk])
-  const env = useMemo<TreeEnv>(() => ({ ctx, reveal, onSelect, exec, selected }), [ctx, reveal, onSelect, exec, selected])
+  const env = useMemo<TreeEnv>(() => ({ ctx, reveal, onSelect, exec, selected, overwritten }), [ctx, reveal, onSelect, exec, selected, overwritten])
   return (
     <div className="py-2 font-mono text-[12.5px]">
       <div className="flex items-center justify-between px-3 pb-2 font-sans text-[11px] uppercase tracking-wider text-faint">
@@ -416,7 +416,6 @@ const Explorer = memo(function Explorer({ ctx, reveal, onToggleReveal, onSelect,
       <span className="sr-only" aria-live="polite">
         {reveal ? 'Deleted files are now shown in the explorer.' : ''}
       </span>
-      {overwritten.size === 0 && null}
     </div>
   )
 })

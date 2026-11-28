@@ -20,8 +20,9 @@ jobs:
       - run: bun install --frozen-lockfile
       # Regenerates each case image in memory and fails on any byte difference from the
       # committed public/cases/*.img. The browser is shipped those binaries, not the case
-      # scripts, so an un-regenerated case edit would ship a stale image that still passes
-      # tests (which read the image through buildImage) and silently breaks the case.
+      # scripts, so an un-regenerated case edit would ship a stale image. The shipped-images
+      # test in src/cases/index.test.ts checks the same thing; this step runs first so the
+      # failure names the image.
       - run: bun run check:images
       # lint + typecheck + typecheck:fn + test + build, the same gate as local `bun run check`.
       - run: bun run check
