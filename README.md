@@ -26,7 +26,7 @@ bun run gen:images     # rebuild public/cases/*.img from src/cases/*.ts
 bun run check:images   # fail if the committed images differ by even one byte
 ```
 
-> **Editing a case in `src/cases/*.ts` requires re-running `bun run gen:images`.** The browser is served the committed image, not the script, so a forgotten regeneration ships a stale image: the case would not match its own brief, objective or answer key. `bun test` will not catch it, because the tests build the image from the ops. `bun run check:images` is the only guard, and it runs in CI.
+> **Editing a case in `src/cases/*.ts` requires re-running `bun run gen:images`.** The browser is served the committed image, not the script, so a forgotten regeneration ships a stale image: the case would not match its own brief, objective or answer key. Two guards catch it: the "shipped images" test in `src/cases/index.test.ts` byte-compares each committed image with a fresh build, and `bun run check:images` does the same as its own CI step.
 
 ## Cases
 
@@ -47,7 +47,7 @@ bun run check:images   # fail if the committed images differ by even one byte
 
 A timeline pair only counts once **both** items were recovered and placed, so ordering can't be graded on files you never recovered. A timestamp only scores if it is within `W.tolerance` (±60 s) *and* the field you read it from is one the case names, which is why `istat` and `exiftool` disagreeing by a second is still wrong if the brief only ever mentions `$FN` times. Precision is `10 * found / flagged`, so tagging more than you recovered drags the denominator up.
 
-Deductions, on top: −`W.decoy` (3) per decoy flagged, −`W.hint` (5) per hint revealed, −`W.question` (2) per mentor question. The total floors at 0, so blind tagging is net negative. All of these numbers are `W` in `src/score.ts`, the one source for grading; hint and question counts are tallied in Workers KV, never taken from the client.
+Deductions, on top: −`W.decoy` (3) per decoy flagged, −`W.hint` (5) per hint revealed, −`W.question` (2) per answered mentor question (the automatic debrief and failed calls are free). The total floors at 0, so blind tagging is net negative. All of these numbers are `W` in `src/score.ts`, the one source for grading; hint and question counts are tallied in Workers KV, never taken from the client.
 
 Grading happens in `POST /api/leaderboard`, which re-scores the raw submission server-side and returns the authoritative result. The answer key is not in the shipped bundle, and the client-side score is display-only.
 
@@ -56,7 +56,7 @@ Grading happens in `POST /api/leaderboard`, which re-scores the raw submission s
 Vite, React 19, Tailwind v4, xterm.js and dnd-kit, deployed on Cloudflare Pages. Three Pages Functions sit behind it:
 
 - `/api/leaderboard`: keeps the top 20 per case in Workers KV and grades submissions. The client posts its raw work, the server re-scores it and returns the authoritative result.
-- `/api/hint`: serves the written hints, which live only here. One per request, strictly in order, and each reveal is counted in KV so the penalty can't be dodged by under-reporting.
+- `/api/hint`: serves the written hints, which live only here. One per request, strictly in order (a request ahead of the server's count gets a 409 with that count, and the client catches up in order), and each reveal is counted in KV so the penalty can't be dodged by under-reporting.
 - `/api/mentor`: the AI mentor, on OpenRouter (`https://openrouter.ai/api/v1/chat/completions`) with model `MENTOR_MODEL` (`z-ai/glm-5.3-flash`) and secret `OPENROUTER_API`. It knows the answer key and is told to coach without revealing it. A daily USD budget (`MENTOR_DAILY_USD`, default 1) is tracked in KV; once it is spent, or if OpenRouter fails, it falls back to Workers AI (`@cf/meta/llama-3.3-70b-instruct-fp8-fast` on the `AI` binding).
 
 ## Develop
@@ -74,7 +74,7 @@ wrangler pages dev --port 8788   # only needed for the real AI mentor; needs OPE
 
 `bun run dev` is a complete app: dev and production grade with the same `score()` and serve the same images, so they cannot drift. The one thing the shim cannot do is call OpenRouter, so use `wrangler pages dev` when you are working on the mentor.
 
-Tests: `src/selfcheck.test.ts` and `src/cases/index.test.ts` (every answer key is recoverable, decoys differ, a perfect run scores 100, plus the overwrite, timestomp and embedded-zip properties), `src/score.test.ts`, `src/evidence.test.ts`, `src/term/commands.test.ts` and `src/fs/bytes.test.ts`. `bun run check` is the full local gate.
+Tests: `src/selfcheck.test.ts` and `src/cases/index.test.ts` (every answer key is recoverable, decoys differ, a perfect run scores 100, plus the overwrite, timestomp and embedded-zip properties), `src/score.test.ts`, `src/evidence.test.ts`, `src/term/commands.test.ts`, `src/fs/bytes.test.ts`, `src/fs/image.test.ts` (builder edge cases) and `src/functions.test.ts` (the real Pages Functions against an in-memory KV: mentor charging and budget, hint ordering, leaderboard names, the top-20 cut and KV failures). `bun run check` is the full local gate.
 
 CI runs on GitHub Actions (`.github/workflows/ci.yml`): `bun install --frozen-lockfile`, then `bun run check:images` (a stale committed image fails the build) and `bun run check`, on every push and pull request.
 
