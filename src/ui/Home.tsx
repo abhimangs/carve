@@ -6,6 +6,7 @@ import { BS, NBLOCKS } from '../fs/reader'
 import { W } from '../score'
 import { Difficulty } from './bits'
 import BlockMap from './BlockMap'
+import CommandRef from './CommandRef'
 import Techniques from './Techniques'
 
 type Preview = { shot: number; rows: { ino: number; path: string; when: string; realloc: boolean }[]; img: string; bytes: string }
@@ -282,6 +283,16 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             <Techniques />
           </div>
         </section>
+        <section id="commands" className="mx-auto max-w-7xl scroll-mt-20 px-6 py-16">
+          <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">A Sleuth Kit-style shell</h2>
+          <p className="mt-3 max-w-[68ch] leading-relaxed text-mute">
+            The commands are named and behave like the ones examiners use on real images (fls, istat, icat, blkls), and
+            every one reads the raw bytes of the image. This list is the shell's own help table, so it is always current.
+          </p>
+          <div className="mt-10">
+            <CommandRef />
+          </div>
+        </section>
       </main>
 
       <footer className="mx-auto flex max-w-7xl items-center gap-2 border-t border-line px-6 py-8 text-sm text-faint">
@@ -308,6 +319,7 @@ const SECTIONS: [id: string, label: string][] = [
   ['how', 'How it works'],
   ['inside', 'Inside the image'],
   ['techniques', 'Techniques'],
+  ['commands', 'Commands'],
 ]
 
 const bestOf = (id: string) => {
