@@ -702,7 +702,7 @@ function Brief({ c }: { c: Loaded['meta'] }) {
           <span className="text-amber">fls -r -d /</span> list deleted files and their inode numbers
         </div>
         <div>
-          <span className="text-amber">icat &lt;number&gt;</span> recover one, e.g. icat 4
+          <span className="text-amber">icat &lt;number&gt;</span> recover one, using a file's number from fls
         </div>
         <div>
           <span className="text-amber">cat /recovered/…</span> read what you recovered
