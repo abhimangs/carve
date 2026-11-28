@@ -2,7 +2,7 @@
 // graded result is returned whether or not a name was supplied, so the browser never has to hold the answer key.
 import { CASES, loadCase, type Case, type Loaded } from '../../src/cases'
 import { score, type Submission } from '../../src/score'
-import { LB_MAX_MS, LB_MIN_MS, LB_PER_MIN, type PostResult, type Row } from '../../src/board'
+import { LB_MAX_MS, LB_MIN_MS, LB_PER_MIN, cleanName, type PostResult, type Row } from '../../src/board'
 import { clientIp, dayStamp, type Env, json, limited, log, tooBig } from '../env'
 
 export type { PostResult, Row } from '../../src/board'
@@ -34,7 +34,11 @@ const fail = (event: string, data: Record<string, unknown>, res: Response) => (l
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const id = new URL(request.url).searchParams.get('case') ?? ''
   if (!CASES.some((c) => c.id === id)) return json([])
-  return json(best((await env.LEADERBOARD.get<Row[]>(`lb:${id}`, 'json')) ?? []))
+  try {
+    return json(best((await env.LEADERBOARD.get<Row[]>(`lb:${id}`, 'json')) ?? []))
+  } catch (e) {
+    return fail('lb_read_failed', { caseId: id, error: String(e) }, json([]))
+  }
 }
 
 const hex64 = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{64}$/.test(s)
@@ -47,7 +51,10 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const c = CASES.find((x) => x.id === b?.caseId)
   const s = b?.submission
   // No name means "just grade it": the Results screen reads the score before the trainee has entered one.
-  const name = String(b?.name ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 20)
+  const name = cleanName(b?.name)
+  // A name that was given but cleans to nothing (only emoji or punctuation) used to be graded as "no name" and the
+  // page then claimed the trainee's best run was already on the board.
+  if (typeof b?.name === 'string' && b.name.trim() && !name) return fail('lb_bad_name', { ip }, json({ error: 'Use at least one letter or number in your name.' }, 400))
   const timeMs = Number(b?.timeMs)
   const valid =
     c && s &&
@@ -71,10 +78,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // call and the hint path bumps hints:<caseId>:<ip>:<date>; a counter that was never written means no help was
   // used, and a counter we cannot read must not invent a penalty, so both fail to 0.
   const day = dayStamp()
-  const [hints, questions] = await Promise.all([
-    env.LEADERBOARD.get(`hints:${c.id}:${ip}:${day}`),
-    env.LEADERBOARD.get(`usage:${c.id}:${ip}:${day}`),
-  ])
+  const counter = (k: string) =>
+    env.LEADERBOARD.get(k).catch((e) => {
+      log('lb_counter_read_failed', { key: k, error: String(e) })
+      return null
+    })
+  const [hints, questions] = await Promise.all([counter(`hints:${c.id}:${ip}:${day}`), counter(`usage:${c.id}:${ip}:${day}`)])
 
   const known = new Set([...key.evidence.map((e) => e.sha), ...key.decoys.map((d) => d.sha)])
   const seen = new Set<string>()
@@ -91,7 +100,15 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     hints: Math.min(50, Number(hints) || 0),
     questions: Math.min(500, Number(questions) || 0),
   })
-  const board = best((await env.LEADERBOARD.get<Row[]>(`lb:${c.id}`, 'json')) ?? [])
+  let board: Row[]
+  try {
+    board = best((await env.LEADERBOARD.get<Row[]>(`lb:${c.id}`, 'json')) ?? [])
+  } catch (e) {
+    log('lb_read_failed', { ip, caseId: c.id, error: String(e) })
+    // Grading never needed the board. Posting does: writing back a board we could not read would wipe it.
+    if (!name) return json({ result: r, recorded: false, rank: null, rows: [] } satisfies PostResult)
+    return json({ error: 'The leaderboard is unavailable right now. Try posting again in a minute.' }, 503)
+  }
   const res = (rows: Row[], recorded: boolean): PostResult => ({ result: r, recorded, rank: (rows.findIndex((x) => x.name === name) + 1) || null, rows })
   if (!name) return json(res(board, false))
 
@@ -104,6 +121,12 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const row: Row = { name, score: r.total, timeMs, at: Date.now() }
   const rows = best([...board.filter((x) => x.name !== name), row])
+  // Below the top 20 the new row is cut straight away. It used to answer recorded: true with rank: null, which the
+  // page had no message for; now it is "not recorded" with no rank, and nothing is written.
+  if (!rows.some((x) => x.name === name)) {
+    log('lb_below_top', { ip, caseId: c.id, name, score: r.total })
+    return json(res(board, false))
+  }
   // ponytail: read-modify-write on one KV key, so two concurrent posts can drop a row. Use a Durable Object if it ever matters.
   try {
     await env.LEADERBOARD.put(`lb:${c.id}`, JSON.stringify(rows))

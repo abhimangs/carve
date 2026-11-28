@@ -8,11 +8,12 @@ import { CASES, loadCase } from './cases'
 
 type Res = { status: number; body: any }
 
-function mkEnv(over: { ai?: () => Promise<unknown>; daily?: string } = {}) {
+function mkEnv(over: { ai?: () => Promise<unknown>; daily?: string; failGet?: (k: string) => boolean } = {}) {
   const store = new Map<string, string>()
   const kv = {
     store,
     async get(k: string, type?: string) {
+      if (over.failGet?.(k)) throw new Error('KV get failed')
       const v = store.get(k)
       return v === undefined ? null : type === 'json' ? JSON.parse(v) : v
     },
@@ -128,5 +129,53 @@ describe('hints', () => {
     expect(dailyKey((env.LEADERBOARD as unknown as { store: Map<string, string> }).store)).toBe('1')
     await call(HINT.onRequestPost, env, req('/api/hint', { caseId: 'insider', index: 0 }, ip))
     expect(dailyKey((env.LEADERBOARD as unknown as { store: Map<string, string> }).store)).toBe('1')
+  })
+})
+
+describe('leaderboard', () => {
+  const post = (env: unknown, body: Record<string, unknown>, ip = '192.0.2.80') => call(LB.onRequestPost, env, req('/api/leaderboard', { caseId: 'insider', timeMs: 600_000, ...body }, ip))
+
+  test('names keep combining marks and NFC, and cannot end in a space', async () => {
+    const { env } = mkEnv()
+    const sub = await perfect('insider')
+    const a = await post(env, { name: 'अभिषेक', submission: sub }, '192.0.2.81')
+    expect(a.body.rows.map((r: { name: string }) => r.name)).toContain('अभिषेक')
+    const z = await post(env, { name: 'Zoe\u0308', submission: sub }, '192.0.2.82')
+    expect(z.body.rows.map((r: { name: string }) => r.name)).toContain('Zoë')
+    const s = await post(env, { name: 'abcdefghijklmnopqrs tuv', submission: sub }, '192.0.2.83')
+    expect(s.body.rows.map((r: { name: string }) => r.name)).toContain('abcdefghijklmnopqrs')
+  })
+
+  test('a name with no letters or digits is a 400, not a silent grade-only', async () => {
+    const { env } = mkEnv()
+    const r = await post(env, { name: '🔥🔥', submission: await perfect('insider') })
+    expect(r.status).toBe(400)
+  })
+
+  test('below the top 20: not recorded, no rank, nothing written', async () => {
+    const { env, store } = mkEnv()
+    const sub = await perfect('insider')
+    store.set('lb:insider', JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ name: `p${i}`, score: 100, timeMs: 60_000, at: i }))))
+    const before = store.get('lb:insider')
+    const weak = { ...sub, tagged: sub.tagged.slice(0, 1), timeline: sub.timeline.slice(0, 1) }
+    const r = await post(env, { name: 'late', submission: weak })
+    expect(r.status).toBe(200)
+    expect(r.body.recorded).toBe(false)
+    expect(r.body.rank).toBeNull()
+    expect(store.get('lb:insider')).toBe(before)
+  })
+
+  test('KV read failures: grading still works, posting refuses instead of wiping the board', async () => {
+    const { env, store } = mkEnv({ failGet: () => true })
+    const sub = await perfect('insider')
+    const g = await post(env, { submission: sub })
+    expect(g.status).toBe(200)
+    expect(g.body.result.total).toBe(100)
+    const p = await post(env, { name: 'alice', submission: sub })
+    expect(p.status).toBe(503)
+    expect(store.has('lb:insider')).toBe(false)
+    const list = await call(LB.onRequestGet, env, new Request('https://carve.test/api/leaderboard?case=insider'))
+    expect(list.status).toBe(200)
+    expect(list.body).toEqual([])
   })
 })

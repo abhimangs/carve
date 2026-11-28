@@ -11,6 +11,7 @@ type Case = { id: string; hints: string[] }
 type Key = { evidence: { sha: string }[]; decoys: { sha: string }[] }
 type Submission = { tagged: string[]; timeline: { sha: string; t: number | null; source?: string }[]; hints: number; questions?: number }
 type Mods = {
+  cleanName: (raw: unknown) => string
   CASES: Case[]
   loadCase: (c: Case) => Promise<{ key: Key }>
   score: (key: Key, s: Submission) => { total: number } & Record<string, unknown>
@@ -49,8 +50,8 @@ function carveDevApi(): Plugin {
     configureServer(server) {
       let mods: Promise<Mods> | null = null
       const api = () =>
-        (mods ??= Promise.all([server.ssrLoadModule('/src/cases/index.ts'), server.ssrLoadModule('/src/score.ts')]).then(
-          ([c, s]) => ({ CASES: c.CASES, loadCase: c.loadCase, score: s.score }) as Mods,
+        (mods ??= Promise.all([server.ssrLoadModule('/src/cases/index.ts'), server.ssrLoadModule('/src/score.ts'), server.ssrLoadModule('/src/board.ts')]).then(
+          ([c, s, b]) => ({ CASES: c.CASES, loadCase: c.loadCase, score: s.score, cleanName: b.cleanName }) as Mods,
         ))
       // Only the image and its answer key are cached; a submission is never stored here.
       const keys = new Map<string, Promise<{ key: Key }>>()
@@ -102,7 +103,8 @@ function carveDevApi(): Plugin {
           const b = raw.body as { caseId?: string; name?: string; submission?: Submission; timeMs?: number } | null
           const c = m.CASES.find((x) => x.id === b?.caseId)
           const s = b?.submission
-          const name = String(b?.name ?? '').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 20)
+          const name = m.cleanName(b?.name)
+          if (typeof b?.name === 'string' && b.name.trim() && !name) return json(res, { error: 'Use at least one letter or number in your name.' }, 400)
           const timeMs = Number(b?.timeMs)
           const valid =
             c && s &&
@@ -143,6 +145,7 @@ function carveDevApi(): Plugin {
           if (mine && r.total <= mine.score) return json(res, out(board, false))
 
           const rows = best([...board.filter((x) => x.name !== name), { name, score: r.total, timeMs, at: Date.now() }])
+          if (!rows.some((x) => x.name === name)) return json(res, out(board, false)) // below the top 20: nothing written
           boards.set(c.id, rows)
           return json(res, out(rows, true))
         }
