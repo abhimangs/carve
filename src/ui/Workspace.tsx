@@ -27,7 +27,7 @@ import Terminal from './Terminal'
 type Chat = { q: string; a: string }[]
 /** `hintText` keeps the revealed hints, indexed like the server's, so a restored session does not have to refetch them
  *  (each refetch used to count against the per-IP hint rate limit). Older saves without it are refetched in order. */
-type Saved = { tags: Tag[]; shown: number; started: number; chat: Chat; hintText?: (string | null)[] }
+type Saved = { tags: Tag[]; shown: number; started: number; chat: Chat; hintText?: (string | null)[]; asked?: number }
 const STALE_MS = LB_MAX_MS // a restored session older than the server's own time cap would be rejected
 const load = (id: string): Saved | null => {
   try {
@@ -59,6 +59,10 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
   const [hintErr, setHintErr] = useState<string | null>(null)
   const [noHints, setNoHints] = useState(false)
   const [chat, setChat] = useState<Chat>((init?.chat ?? []).slice(-20))
+  // Questions actually answered. Its own counter because the chat only keeps the last 20 turns, so using its length
+  // stopped charging at 20 on screen, and a failed call (shown in the chat as "couldn't reach the AI") is not charged
+  // by the server either.
+  const [asked, setAsked] = useState(() => init?.asked ?? (init?.chat ?? []).length)
   // Recent terminal activity, so the mentor can see what the trainee actually did.
   const log = useRef<{ cmd: string; out: string }[]>([])
   const tagsRef = useRef(tags)
@@ -73,7 +77,7 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
   const [tab, setTab] = useState<'evidence' | 'mentor' | 'brief'>('brief')
   const [note, setNote] = useState('')
 
-  useEffect(() => save(c.id, { tags, shown, started, chat, hintText: hints }), [c.id, tags, shown, started, chat, hints])
+  useEffect(() => save(c.id, { tags, shown, started, chat, hintText: hints, asked }), [c.id, tags, shown, started, chat, hints, asked])
 
   // Sessions saved before hint text was kept remember only how many hints were revealed, so fetch the missing text.
   // In order, never in parallel: the server serves index i only once it has counted i reveals, and Promise.all used to
@@ -149,7 +153,7 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
         // 'custom' names no field, so it is sent as absent: a hand-typed time cannot be the wrong field.
         timeline: tags.map((t) => ({ sha: t.sha, t: t.t, source: t.pick && t.pick !== 'custom' ? t.pick : undefined })),
         hints: shown,
-        questions: chat.length,
+        questions: asked,
       },
       tags,
       Date.now() - started,
@@ -230,10 +234,10 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
           <div className="ml-auto flex items-center gap-3 text-xs">
             <Timer since={started} />
             <span
-              className={`font-mono ${shown + chat.length ? 'text-amber' : 'text-mute'}`}
-              title={`${shown} hint(s) × ${W.hint} + ${chat.length} mentor question(s) × ${W.question}`}
+              className={`font-mono ${shown + asked ? 'text-amber' : 'text-mute'}`}
+              title={`${shown} hint(s) × ${W.hint} + ${asked} mentor question(s) × ${W.question}`}
             >
-              {shown + chat.length ? `help used: −${shown * W.hint + chat.length * W.question} pts` : 'no help used'}
+              {shown + asked ? `help used: −${shown * W.hint + asked * W.question} pts` : 'no help used'}
             </span>
             <button onClick={download} className="inline-flex items-center gap-1.5 rounded border border-line px-2.5 py-1.5 text-mute hover:text-ink" title="The raw CarveFS disk image. Open it in any hex editor.">
               <DownloadSimple aria-hidden /> {c.label}.img
@@ -303,7 +307,10 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
                     onHint={revealHint}
                     chat={chat}
                     context={mentorCtx}
-                    onAsk={(q, a) => setChat((ch) => [...ch, { q, a }].slice(-20))}
+                    onAsk={(q, a, charged) => {
+                      setChat((ch) => [...ch, { q, a }].slice(-20))
+                      if (charged) setAsked((n) => n + 1)
+                    }}
                   />
                 )}
               </Crash>
@@ -735,7 +742,8 @@ const Mentor = memo(function Mentor({
   onHint: () => void
   chat: Chat
   context: () => MentorCtx
-  onAsk: (q: string, a: string) => void
+  /** `charged` is false when the call failed and the fallback text is shown instead of an answer. */
+  onAsk: (q: string, a: string, charged: boolean) => void
 }) {
   const [q, setQ] = useState('')
   const [pending, setPending] = useState<string | null>(null)
@@ -763,7 +771,7 @@ const Mentor = memo(function Mentor({
     const mine = ++live.current
     const r = await askMentor({ caseId, mode: 'hint', question, history, context: context() }).catch(() => null)
     if (mine !== live.current) return
-    onAsk(question, r?.answer || "I couldn't reach the AI just now. Reveal a written hint instead, or keep working with `fls -r -d /` and `icat`.")
+    onAsk(question, r?.answer || "I couldn't reach the AI just now. Reveal a written hint instead, or keep working with `fls -r -d /` and `icat`.", !!r?.answer)
     setDegraded(!!r?.degraded)
     setPending(null)
   }
