@@ -97,11 +97,11 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           </div>
 
           <figure className="rise overflow-hidden rounded-md border border-line bg-panel" style={{ ['--i' as string]: 2 }}>
-            <div className="flex items-center justify-between border-b border-line px-4 py-2.5 font-mono text-xs text-mute">
-              <span>
+            <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5 font-mono text-xs text-mute">
+              <span className="shrink-0">
                 <span className="text-ok">examiner@carve</span>:/$ fls -r -d /
               </span>
-              <span className="text-faint">NWA-WS-0142.img</span>
+              <span className="min-w-0 truncate text-faint">{CASE_META[0]!.label}.img</span>
             </div>
             <div className="min-h-[164px] px-4 py-3 font-mono text-[12.5px] leading-6">
               {preview ? preview.rows.map((r) => (

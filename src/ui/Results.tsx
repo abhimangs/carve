@@ -125,7 +125,7 @@ export default function Results({
             <div className="mt-6 flex gap-2">
               <button
                 onClick={() => {
-                  if (confirm('Retry case? Your tags, timeline and hints for this run are cleared. This cannot be undone.')) onRetry()
+                  if (confirm('Retry case? Your tags, timeline, hints and mentor chat for this run are cleared. This cannot be undone.\n\nHints and mentor questions already used on this case today still count when the server grades your next run.')) onRetry()
                 }}
                 disabled={busy}
                 className="rounded border border-line px-3 py-1.5 text-sm hover:border-amber disabled:opacity-60"
