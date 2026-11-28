@@ -114,7 +114,10 @@ export const HELP: [string, string][] = [
 ]
 
 export async function run(ctx: Ctx, line: string): Promise<string> {
-  const args = line.match(/"[^"]*"|'[^']*'|\S+/g)?.map((a) => a.replace(/^["']|["']$/g, '')) ?? []
+  const args = (line.match(/"[^"]*"|'[^']*'|\S+/g)?.map((a) => a.replace(/^["']|["']$/g, '')) ?? [])
+    // Bundled short flags, the way Sleuth Kit and coreutils take them: `fls -rd /` is `fls -r -d /` and `ls -lah` is
+    // `ls -l -a -h`. They used to be ignored as unknown, so `fls -rd /` listed no deleted files and gave no warning.
+    .flatMap((a, i) => (i > 0 && /^-[a-zA-Z]{2,}$/.test(a) ? [...a.slice(1)].map((ch) => '-' + ch) : [a]))
   const cmd = args.shift()
   if (!cmd) return ''
   const { disk } = ctx
@@ -150,9 +153,15 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
         return ''
       }
       case 'ls': {
-        const all = args.includes('-a') || args.includes('-la') || args.includes('-al')
-        const long = args.includes('-l') || args.includes('-la') || args.includes('-al')
+        const all = args.includes('-a') || args.includes('-A')
+        const long = args.includes('-l')
         const p = absPath(ctx.cwd, args.find((a) => !a.startsWith('-')) ?? '.')
+        if (p.startsWith(RECOVERED + '/')) {
+          const name = p.slice(RECOVERED.length + 1)
+          const r = ctx.recovered.get(name)
+          if (!r) return `ls: ${p}: No such file or directory`
+          return long ? `${String(r.bytes.length).padStart(7)}  ${C.green(name)}  ${C.dim('← ' + r.source)}` : C.green(name)
+        }
         if (p === RECOVERED) {
           if (!ctx.recovered.size) return C.dim('(empty: use icat or carve to recover files here)')
           return [...ctx.recovered].map(([n, r]) => (long ? `${String(r.bytes.length).padStart(7)}  ${C.green(n)}  ${C.dim('← ' + r.source)}` : C.green(n))).join('\n')
@@ -182,6 +191,9 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
         const root = absPath(ctx.cwd, args.find((a) => !a.startsWith('-')) ?? '.')
         const rootIno = disk.resolve(root)
         if (!rootIno) return `fls: ${root}: not found`
+        // A file's bytes are not a directory listing: reading them as one printed garbage entries with inode numbers
+        // far past the 64-slot table.
+        if (disk.inode(rootIno).mode !== 'dir') return `fls: ${root}: Not a directory`
         const out: string[] = []
         const walk = (dir: number, prefix: string) => {
           const live = disk.readDir(dir).map((e) => ({ name: e.name, n: disk.inode(e.ino), del: false }))
@@ -224,7 +236,15 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
       case 'icat': {
         const n = inoArg(args[0])
         if (n.mode === 'dir') return C.amber(`icat: inode ${n.ino} is a folder, not a file. Run fls -r -d / and use a number from the file list.`)
-        const name = args[1] ?? `${n.ino}_${n.name || 'orphan'}`
+        // The name is a file inside /recovered: `offer.pdf`, `./offer.pdf` and `/recovered/offer.pdf` all mean the same
+        // file. It used to be stored exactly as typed, so `icat 17 /recovered/offer.pdf` made "/recovered//recovered/...".
+        let name = `${n.ino}_${n.name || 'orphan'}`
+        if (args[1]) {
+          const p = absPath(RECOVERED, args[1])
+          const rel = p.startsWith(RECOVERED + '/') ? p.slice(RECOVERED.length + 1) : ''
+          if (!rel || rel.includes('/')) return C.amber(`icat: ${args[1]}: give a plain file name; recovered files all live directly in ${RECOVERED}`)
+          name = rel
+        }
         const bytes = disk.read(n.ino)
         ctx.recovered.set(name, { bytes, source: `icat inode ${n.ino} (${disk.path(n.ino)})`, ino: n.ino })
         ctx.onRecovered()
@@ -276,9 +296,11 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
         const blk = flag(args, '-b')
         const s = Number(flag(args, '-s') ?? 0)
         const n = Number(flag(args, '-n') ?? 512)
+        if (!Number.isInteger(s) || s < 0) return 'hexdump: -s takes a byte offset, a whole number from 0'
+        if (!Number.isInteger(n) || n < 1) return 'hexdump: -n takes a byte count, a whole number from 1'
         if (blk !== undefined) {
           const b = Number(blk)
-          if (!(b >= 0 && b < NBLOCKS)) return 'hexdump: bad block'
+          if (!Number.isInteger(b) || b < 0 || b >= NBLOCKS) return `hexdump: -b takes a block number from 0 to ${NBLOCKS - 1}`
           return `${C.dim(`block ${b} (${disk.blockAllocated(b) ? 'allocated' : 'UNALLOCATED'})`)}\n${hexdump(disk.block(b), b * BS, BS)}`
         }
         const t = need(args[0])
@@ -286,6 +308,7 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
       }
       case 'strings': {
         const min = Number(flag(args, '-n') ?? 4)
+        if (!Number.isInteger(min) || min < 1) return 'strings: -n takes a minimum length, a whole number from 1'
         return strings(need(args[0]).bytes, min).join('\n')
       }
       case 'grep': {
@@ -304,7 +327,8 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
       }
       case 'unzip': {
         if (args[0] === '-p') {
-          const out = unzipRead(need(args[1]).bytes, args[2] ?? '')
+          if (!args[2]) return 'usage: unzip -p <zip> <entry>   (list entries with unzip -l <zip>)'
+          const out = unzipRead(need(args[1]).bytes, args[2])
           return out ? td.decode(out).replace(/\n$/, '') : `unzip: entry ${args[2]} not found`
         }
         const t = need(args[0] === '-l' ? args[1] : args[0])
@@ -319,8 +343,10 @@ export async function run(ctx: Ctx, line: string): Promise<string> {
       case 'date': {
         const d = flag(args, '-d')
         if (d?.startsWith('@')) {
-          const n = Number(d.slice(1))
-          return Number.isFinite(n) ? new Date(n * 1000).toUTCString().replace('GMT', 'UTC') : 'date: invalid epoch'
+          const raw = d.slice(1)
+          const n = Number(raw)
+          // `date -d @` used to print 1970, because Number('') is 0.
+          return raw.trim() && Number.isFinite(n) && Math.abs(n) <= 8.64e12 ? new Date(n * 1000).toUTCString().replace('GMT', 'UTC') : 'date: invalid epoch'
         }
         return 'usage: date -d @<epoch>'
       }

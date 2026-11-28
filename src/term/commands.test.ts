@@ -1,6 +1,7 @@
 // bun test: the whole trainee-facing surface of run() and complete(), over real case images.
 import { describe, expect, test } from 'bun:test'
 import { CASES, loadCase, type Loaded } from '../cases'
+import { carveEmbedded } from '../fs/carve'
 import { C, RECOVERED, complete, run, type Ctx, type Target } from './commands'
 
 const caseById = (id: string): Loaded => {
@@ -409,7 +410,7 @@ describe('strings, grep, hexdump, file, blkls', () => {
     const out = await run(ctx, 'hexdump -b 42')
     expect(out).toContain(C.dim('block 42 (UNALLOCATED)'))
     expect(out.split('\n')[1]).toContain(C.dim('00005400')) // 42 * 512
-    expect(await run(ctx, 'hexdump -b 9999')).toBe('hexdump: bad block')
+    expect(await run(ctx, 'hexdump -b 9999')).toBe('hexdump: -b takes a block number from 0 to 511')
   })
 
   test('file sniffs by magic bytes', async () => {
@@ -559,3 +560,62 @@ describe('tab completion', () => {
     expect(complete(ctx, 'cd e')).toEqual({ line: 'cd e', options: [] })
   })
 })
+
+describe('shell edge cases', () => {
+  test('bundled short flags expand: fls -rd / lists the deleted files like fls -r -d /', async () => {
+    const { ctx } = harness(caseById('insider'))
+    const split = await run(ctx, 'fls -r -d /')
+    expect(split).toContain('*')
+    expect(await run(ctx, 'fls -rd /')).toBe(split)
+    expect(await run(ctx, 'ls -la /home/dreyes')).toBe(await run(ctx, 'ls -l -a /home/dreyes'))
+    expect(await run(ctx, 'ls -A /home/dreyes')).toContain('.bash_history')
+  })
+
+  test('fls on a regular file is "Not a directory", not a listing of its bytes', async () => {
+    const { ctx } = harness(caseById('insider'))
+    expect(await run(ctx, 'fls /home/dreyes/.bashrc')).toBe('fls: /home/dreyes/.bashrc: Not a directory')
+  })
+
+  test('icat names are plain files in /recovered however they are written', async () => {
+    const { ctx } = harness(caseById('insider'))
+    const n = ino('insider', 'Crestline_Offer.pdf', true)
+    for (const arg of ['offer.pdf', './offer.pdf', '/recovered/offer.pdf']) {
+      ctx.recovered.clear()
+      const out = await run(ctx, `icat ${n} ${arg}`)
+      expect(out).toContain('→ /recovered/offer.pdf')
+      expect([...ctx.recovered.keys()]).toEqual(['offer.pdf'])
+      expect(await run(ctx, 'cat /recovered/offer.pdf')).toContain('binary')
+    }
+    expect(await run(ctx, `icat ${n} /home/x.pdf`)).toContain('give a plain file name')
+    expect(await run(ctx, `icat ${n} a/b.pdf`)).toContain('give a plain file name')
+    expect(await run(ctx, 'ls /recovered/offer.pdf')).toContain('offer.pdf')
+    expect(await run(ctx, 'ls /recovered/nope.pdf')).toContain('No such file or directory')
+  })
+
+  test('numeric flags reject junk instead of printing NaN offsets or nothing', async () => {
+    const { ctx } = harness(caseById('insider'))
+    expect(await run(ctx, 'hexdump -s abc /home/dreyes/.bashrc')).toContain('-s takes a byte offset')
+    expect(await run(ctx, 'hexdump -s -16 /home/dreyes/.bashrc')).toContain('-s takes a byte offset')
+    expect(await run(ctx, 'hexdump -n abc /home/dreyes/.bashrc')).toContain('-n takes a byte count')
+    expect(await run(ctx, 'hexdump -b 5.5')).toContain('-b takes a block number')
+    expect(await run(ctx, 'strings -n abc /home/dreyes/.bashrc')).toContain('-n takes a minimum length')
+    expect(await run(ctx, 'date -d @')).toBe('date: invalid epoch')
+    expect(await run(ctx, 'date -d @1741906990')).toContain('2025')
+  })
+
+  test('unzip -p without an entry name prints usage', async () => {
+    const { ctx } = harness(caseById('insider'))
+    expect(await run(ctx, 'unzip -p /home/dreyes/.bashrc')).toContain('usage: unzip -p')
+  })
+
+  test('a zip appended after a JPEG is not listed as an empty archive', async () => {
+    const l = caseById('fraud')
+    const host = l.disk.inodes().find((x) => !x.deleted && x.name.endsWith('.jpg') && carveHits(l, x.ino) > 0)
+    if (!host) throw new Error('fraud has no JPEG with an embedded file')
+    const { ctx } = harness(l)
+    const out = await run(ctx, `unzip -l ${l.disk.path(host.ino)}`)
+    expect(out).toContain('not a zip archive')
+  })
+})
+
+const carveHits = (l: Loaded, n: number) => carveEmbedded(l.disk.read(n)).filter((h) => h.type === 'zip').length
