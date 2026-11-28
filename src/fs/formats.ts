@@ -47,6 +47,10 @@ export function unzipList(b: Uint8Array): ZipEntry[] | null {
   if (e < 0) return null
   const n = u16(b, e + 10)
   let p = u32(b, e + 16)
+  // The end record's offsets are from the start of the archive. When something precedes the archive (a zip appended
+  // after a JPEG's EOI marker), they point into the host file and the listing came back empty, which read as "this
+  // archive has no files". Say it is not a readable zip instead: `carve <file>` is how to extract it.
+  if (n > 0 && (p + 4 > b.length || u32(b, p) !== 0x02014b50)) return null
   const out: ZipEntry[] = []
   for (let i = 0; i < n && p + 46 <= b.length && u32(b, p) === 0x02014b50; i++) {
     const time = u16(b, p + 12), date = u16(b, p + 14)
