@@ -31,8 +31,6 @@ const COPY: [RegExp, string][] = [
   [/#\d{6,}|epoch/i, 'epoch'],
   [/exif|datetimeoriginal/i, 'exif'],
   [/docx|core\.xml/i, 'docx'],
-  // 'last written' is deliberately absent: ransomware/auth's copy says the inode times only show when the log was last
-  // written, which is a dismissal of the M field, not an endorsement of it.
   // 'last written' is deliberately absent: ransomware/auth's copy says the inode times only show when the log was
   // last written, which dismisses the M field rather than endorsing it.
   [/\(m\)|modified/i, 'm'],
