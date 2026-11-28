@@ -38,7 +38,7 @@ const FIRST: [cmd: string, note: string][] = [
 
 export default function CommandRef() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.35fr_1fr]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.35fr_1fr]">
       <div className="grid gap-px self-start overflow-hidden rounded-md border border-line bg-line sm:grid-cols-2">
         {groups.map(({ g, rows }) => (
           <div key={g} className="bg-panel p-5">

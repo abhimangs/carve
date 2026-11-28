@@ -71,12 +71,13 @@ export default function ScoreExample() {
       </ol>
       <dl className="border-t border-line px-5 py-4 font-mono text-[12.5px]">
         {r.parts.map((p) => (
-          <div key={p.name} className="flex items-baseline gap-3 py-0.5">
+          <div key={p.name} className="flex flex-wrap items-baseline gap-x-3 py-0.5">
             <dt className="w-36 shrink-0 text-mute">{p.name}</dt>
             <dd className="w-20 shrink-0 text-ink">
               {fmt(p.pts)} / {p.max}
             </dd>
-            <dd className="min-w-0 truncate text-faint">{p.note}</dd>
+            {/* Wraps under the row on phones: a nowrap note here used to widen the whole page past the viewport. */}
+            <dd className="w-full text-faint sm:w-auto sm:min-w-0 sm:flex-1 sm:truncate">{p.note}</dd>
           </div>
         ))}
         <div className="flex items-baseline gap-3 py-0.5 text-bad">

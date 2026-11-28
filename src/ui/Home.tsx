@@ -69,7 +69,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
       </nav>
 
       <main>
-        <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 pb-20 pt-12 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
+        <section className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-6 pb-20 pt-12 lg:grid-cols-[1.05fr_1fr] lg:pt-20">
           <div className="rise">
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber">Digital forensics trainer</p>
             <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
@@ -173,7 +173,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
                       <span className="sr-only">{c.title}</span>
                     </button>
                   </header>
-                  <div className="grid gap-8 px-6 py-6 lg:grid-cols-[1.5fr_1fr]">
+                  <div className="grid grid-cols-1 gap-8 px-6 py-6 lg:grid-cols-[1.5fr_1fr]">
                     <div>
                       <h4 className="text-[11px] font-semibold uppercase tracking-wider text-faint">Brief</h4>
                       <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-mute">
@@ -213,7 +213,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           </div>
         </section>
 
-        <section id="how" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr]">
+        <section id="how" className="mx-auto grid max-w-7xl grid-cols-1 scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr]">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">How a case plays</h2>
             <ol className="mt-8 space-y-7">
@@ -250,7 +250,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           </div>
         </section>
 
-        <section id="scoring" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
+        <section id="scoring" className="mx-auto grid max-w-7xl grid-cols-1 scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Scoring, in full</h2>
             <p className="mt-3 max-w-[60ch] leading-relaxed text-mute">
@@ -271,7 +271,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           </div>
         </section>
 
-        <section id="inside" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
+        <section id="inside" className="mx-auto grid max-w-7xl grid-cols-1 scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber">Inside the image</p>
             <h2 className="mt-4 text-2xl font-semibold tracking-tight md:text-3xl">Every case is a real disk, down to the byte</h2>
@@ -315,7 +315,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             <CommandRef />
           </div>
         </section>
-        <section id="faq" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_2fr]">
+        <section id="faq" className="mx-auto grid max-w-7xl grid-cols-1 scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_2fr]">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Questions</h2>
             <p className="mt-3 max-w-[40ch] leading-relaxed text-mute">The short answers. The source has the long ones.</p>
@@ -337,7 +337,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
       </main>
 
       <footer className="border-t border-line">
-        <div className="mx-auto grid max-w-7xl gap-10 px-6 py-12 text-sm sm:grid-cols-[1.5fr_1fr_1fr]">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-6 py-12 text-sm sm:grid-cols-[1.5fr_1fr_1fr]">
           <div>
             <span className="font-mono text-sm font-bold tracking-[0.25em] text-amber">CARVE</span>
             <p className="mt-3 max-w-[40ch] leading-relaxed text-mute">A practice range for deleted-file recovery, metadata analysis and forensic timelines, on real byte-level disk images.</p>
