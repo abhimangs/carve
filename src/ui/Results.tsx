@@ -53,14 +53,14 @@ export default function Results({
             p.found
               ? p.timeOk
                 ? ', time correct'
-                : p.timeSourceOk
-                  ? `, wrong field (chose ${p.source ?? 'a manual time'}, truth ${fmtTime(p.truth)})`
+                : !p.timeSourceOk
+                  ? `, wrong field (chose ${p.source} = ${p.chosen !== null ? fmtTime(p.chosen) : 'none'}, truth ${fmtTime(p.truth)} from ${p.timeSource})`
                   : `, time wrong (chose ${p.chosen !== null ? fmtTime(p.chosen) : 'none'}, truth ${fmtTime(p.truth)})`
               : ''
           }`,
       ),
       `Decoys flagged: ${result.decoys.map((d) => d.label).join(', ') || 'none'}.`,
-      `Files still untagged in the session: ${tags.length}.`,
+      `Items on the evidence board: ${tags.length}.`,
     ].join('\n')
     askMentor({ caseId: meta.id, mode: 'debrief', summary })
       .then((r) => {
