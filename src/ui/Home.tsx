@@ -82,7 +82,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
                 disabled={!!busy}
                 className="inline-flex items-center gap-2 rounded-md bg-amber px-5 py-3 font-semibold text-bg transition hover:brightness-110 disabled:opacity-60"
               >
-                {busy === CASE_META[0]!.id ? 'Building image' : 'Start first case'} <ArrowRight weight="bold" aria-hidden />
+                {busy === CASE_META[0]!.id ? 'Loading image' : 'Start first case'} <ArrowRight weight="bold" aria-hidden />
               </button>
               <a href="#cases" className="rounded-md border border-line px-5 py-3 text-ink transition hover:border-mute">
                 All cases
@@ -169,7 +169,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
                       disabled={!!busy}
                       className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 text-sm font-medium transition hover:border-amber hover:text-amber disabled:opacity-60 sm:ml-auto"
                     >
-                      {busy === c.id ? 'Building image' : 'Open case'} <ArrowRight aria-hidden />
+                      {busy === c.id ? 'Loading image' : 'Open case'} <ArrowRight aria-hidden />
                       <span className="sr-only">{c.title}</span>
                     </button>
                   </header>
