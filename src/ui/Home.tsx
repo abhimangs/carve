@@ -2,6 +2,7 @@ import { ArrowRight, Trophy } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { CASE_META, loadImage, type CaseMeta, type Loaded } from '../cases/public'
 import { fmtTime } from '../fs/bytes'
+import { BS, NBLOCKS } from '../fs/reader'
 import { W } from '../score'
 import { Difficulty } from './bits'
 
@@ -42,12 +43,25 @@ function useRealPreview() {
 export default function Home({ onStart, busy, error, onDismissError }: { onStart: (c: CaseMeta) => void; busy: string | null; error: string | null; onDismissError: () => void }) {
   const preview = useRealPreview()
   return (
-    <div className="h-full overflow-auto">
-      <nav aria-label="Primary" className="mx-auto flex h-16 max-w-7xl items-center px-6">
-        <span className="font-mono text-sm font-bold tracking-[0.25em] text-amber">CARVE</span>
-        <a href="https://github.com/abhimangs/carve" className="ml-auto text-sm text-mute hover:text-ink">
-          Source
-        </a>
+    <div id="top" className="h-full overflow-auto motion-safe:scroll-smooth">
+      <nav aria-label="Primary" className="sticky top-0 z-10 border-b border-line/70 bg-bg/85 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-6">
+          <a href="#top" className="font-mono text-sm font-bold tracking-[0.25em] text-amber">
+            CARVE
+          </a>
+          <ul className="hidden items-center gap-6 text-sm text-mute md:flex">
+            {SECTIONS.map(([id, label]) => (
+              <li key={id}>
+                <a href={`#${id}`} className="transition hover:text-ink">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <a href="https://github.com/abhimangs/carve" className="ml-auto text-sm text-mute hover:text-ink">
+            Source
+          </a>
+        </div>
       </nav>
 
       <main>
@@ -118,43 +132,84 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
           </figure>
         </section>
 
-        <section id="cases" className="mx-auto max-w-7xl px-6 py-16">
+        <section id="cases" className="mx-auto max-w-7xl scroll-mt-20 px-6 py-16">
           <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">
-            {CASE_META.length} incidents, rising difficulty
+            {CASE_META.length} case files, rising difficulty
           </h2>
-          <p className="mt-3 max-w-[60ch] text-mute">Each case replays a scripted incident onto a fresh 256 KiB image. Every case includes decoys.</p>
-          <div className="mt-10 divide-y divide-line border-y border-line">
+          <p className="mt-3 max-w-[68ch] leading-relaxed text-mute">
+            Each case replays a scripted incident onto a fresh {IMAGE_KIB} KiB CarveFS image: files are created, edited, deleted,
+            wiped and backdated in order, byte by byte. You get the image and the brief below, nothing else. Every case
+            also plants decoys, deleted files that look relevant and are not, so tagging everything costs points.
+          </p>
+          <div className="mt-10 space-y-6">
             {CASE_META.map((c, i) => {
               const b = bestOf(c.id)
               return (
-                <article key={c.id} className="rise grid items-center gap-6 py-8 md:grid-cols-[180px_1fr_220px]" style={{ ['--i' as string]: i }}>
-                  <div className="flex items-center gap-3 md:flex-col md:items-start">
+                <article key={c.id} aria-labelledby={`case-${c.id}`} className="rise overflow-hidden rounded-md border border-line bg-panel" style={{ ['--i' as string]: i }}>
+                  <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-6 py-4">
+                    <span className="font-mono text-xs text-faint">CASE {String(i + 1).padStart(2, '0')}</span>
+                    <h3 id={`case-${c.id}`} className="text-xl font-semibold">
+                      {c.title}
+                    </h3>
                     <Difficulty d={c.difficulty} />
+                    <span className="font-mono text-xs text-faint">
+                      {c.label}.img · {IMAGE_KIB} KiB
+                    </span>
                     {b !== null && (
                       <span className="inline-flex items-center gap-1.5 font-mono text-xs text-mute">
-                        <Trophy aria-hidden /> best {b}
+                        <Trophy aria-hidden /> best {b}/100
                       </span>
                     )}
+                    <button
+                      onClick={() => onStart(c)}
+                      disabled={!!busy}
+                      className="inline-flex items-center gap-2 rounded-md border border-line px-4 py-2 text-sm font-medium transition hover:border-amber hover:text-amber disabled:opacity-60 sm:ml-auto"
+                    >
+                      {busy === c.id ? 'Building image' : 'Open case'} <ArrowRight aria-hidden />
+                      <span className="sr-only">{c.title}</span>
+                    </button>
+                  </header>
+                  <div className="grid gap-8 px-6 py-6 lg:grid-cols-[1.5fr_1fr]">
+                    <div>
+                      <h4 className="text-[11px] font-semibold uppercase tracking-wider text-faint">Brief</h4>
+                      <div className="mt-2 space-y-3 text-[15px] leading-relaxed text-mute">
+                        {c.brief.map((p, k) => (
+                          <p key={k} className={k === 0 ? 'text-ink/90' : undefined}>
+                            {p}
+                          </p>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="space-y-6">
+                      <div>
+                        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-faint">Objectives</h4>
+                        <ul className="mt-2 space-y-2 text-sm leading-relaxed text-mute">
+                          {c.objectives.map((o, k) => (
+                            <li key={k} className="relative pl-4 before:absolute before:left-0 before:text-amber before:content-['›']">
+                              {o}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <div>
+                        <h4 className="text-[11px] font-semibold uppercase tracking-wider text-faint">You will practise</h4>
+                        <ul className="mt-2 flex flex-wrap gap-2">
+                          {c.skill.map((s) => (
+                            <li key={s} className="rounded-full border border-line px-2.5 py-1 font-mono text-[11px] text-mute">
+                              {s}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-xl font-semibold">{c.title}</h3>
-                    <p className="mt-2 max-w-[70ch] text-[15px] leading-relaxed text-mute">{c.brief[0]}</p>
-                    <p className="mt-3 font-mono text-xs text-faint">{c.skill.join(', ')}</p>
-                  </div>
-                  <button
-                    onClick={() => onStart(c)}
-                    disabled={!!busy}
-                    className="inline-flex items-center justify-center gap-2 justify-self-start rounded-md border border-line px-4 py-2.5 text-sm font-medium transition hover:border-amber hover:text-amber disabled:opacity-60 md:justify-self-end"
-                  >
-                    {busy === c.id ? 'Building image' : 'Open case'} <ArrowRight aria-hidden />
-                  </button>
                 </article>
               )
             })}
           </div>
         </section>
 
-        <section className="mx-auto grid max-w-7xl gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr]">
+        <section id="how" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr]">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">How a case plays</h2>
             <dl className="mt-8 space-y-7">
@@ -199,6 +254,14 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
     </div>
   )
 }
+
+const IMAGE_KIB = (NBLOCKS * BS) / 1024
+
+/** In-page sections, in page order. The nav renders straight from this list. */
+const SECTIONS: [id: string, label: string][] = [
+  ['cases', 'Cases'],
+  ['how', 'How it works'],
+]
 
 const bestOf = (id: string) => {
   try {
