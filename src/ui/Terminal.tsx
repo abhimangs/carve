@@ -11,8 +11,9 @@ const BUF_MAX = 4096
 const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])'
 const CONTROL = 'button, a[href], [role="button"]'
 
-/** `echo` means the line was not already on screen (a GUI injection) and needs the prompt drawn first. */
-type Line = { cmd: string; echo: boolean }
+/** `echo` means the line was not already on screen (a GUI injection) and needs the prompt drawn first. `typed` means
+ *  the trainee typed it at the prompt, so it is already on screen and only the line break is missing. */
+type Line = { cmd: string; echo: boolean; typed?: boolean }
 
 /** xterm front-end for the command layer. `ctx` is mutable session state owned by the parent. */
 export default function Terminal({ ctx, banner, onRan, inject }: { ctx: Ctx; banner: string; onRan: (cmd: string, out: string) => void; inject?: { cmd: string; n: number } }) {
@@ -98,8 +99,8 @@ export default function Terminal({ ctx, banner, onRan, inject }: { ctx: Ctx; ban
       pumping = true
       try {
         while (queue.length && !dead) {
-          const { cmd, echo } = queue.shift()!
-          term.write(echo ? `\r\x1b[J${prompt(ctx.cwd)}${cmd}\n` : cmd + '\n')
+          const { cmd, echo, typed } = queue.shift()!
+          term.write(echo ? `\r\x1b[J${prompt(ctx.cwd)}${cmd}\n` : typed ? '\n' : cmd + '\n')
           await exec(cmd)
         }
         if (!dead && rest) {
@@ -158,8 +159,8 @@ export default function Terminal({ ctx, banner, onRan, inject }: { ctx: Ctx; ban
         if (!busy) term.write(`\r\x1b[J${prompt(ctx.cwd)}`)
         pump().catch(bail)
       } else if (d === '\r') {
-        term.write('\n')
-        queue.push({ cmd: buf, echo: false })
+        // No newline here: the pump writes it. Writing one here as well printed every typed command twice.
+        queue.push({ cmd: buf, echo: false, typed: true })
         pump().catch(bail)
       } else if (d === '\x7f') {
         if (buf) {
