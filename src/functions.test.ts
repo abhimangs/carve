@@ -179,3 +179,16 @@ describe('leaderboard', () => {
     expect(list.body).toEqual([])
   })
 })
+
+describe('mentor answer key', () => {
+  test('names real paths and inodes, never a case-script alias', async () => {
+    for (const id of ['insider', 'fraud']) {
+      const l = await loadCase(CASES.find((c) => c.id === id)!)
+      const block = MENTOR.evidenceBlock(l, new Set())
+      expect(block).not.toContain('old-history')
+      const hist = l.disk.inodes().find((n) => n.deleted && n.name === '.bash_history')!
+      expect(block).toContain(`inode ${hist.ino} (was ${l.disk.path(hist.ino)})`)
+      expect(block).toContain(`icat ${hist.ino}`)
+    }
+  })
+})
