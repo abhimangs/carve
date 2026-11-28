@@ -39,7 +39,9 @@ export type Key = {
   decoys: KeyItem[]
 }
 
-export type Loaded = { c: Case; disk: Disk; key: Key }
+/** `inoOf` maps every written path, and every write op's `as` alias, to its inode, so server code can name the real
+ *  file behind an alias like 'old-history'. */
+export type Loaded = { c: Case; disk: Disk; key: Key; inoOf: Record<string, number> }
 
 function locate(disk: Disk, built: ReturnType<typeof buildImage>, f: Locator) {
   // A path that was never written used to resolve to `undefined`, and disk.read(undefined) returned a 0-byte array,
@@ -68,5 +70,5 @@ export async function loadCase(c: Case): Promise<Loaded> {
   const decoys = await Promise.all(
     c.decoys.map(async (d) => ({ label: d.label, why: d.why, sha: await sha256(locate(disk, built, d.find)) })),
   )
-  return { c, disk, key: { evidence, decoys } }
+  return { c, disk, key: { evidence, decoys }, inoOf: built.inoOf }
 }

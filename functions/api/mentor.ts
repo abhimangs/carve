@@ -76,27 +76,40 @@ const memo = (cache: Map<string, string>, k: string, make: () => string) => {
 const evCache = new Map<string, string>()
 const sysCache = new Map<string, string>()
 
+/** Where an item is and the command that gets it, read from the built image. A locator path can be a write op's alias
+ *  ('old-history'), which is not a path on the disk, so the inode is looked up and its real path rebuilt; whether it is
+ *  deleted comes from the inode, not from the wording of the label. */
+export const howToGet = (l: Loaded, f: Case['evidence'][number]['find']) => {
+  if ('carve' in f) return 'inode wiped: only `carve` finds it'
+  if ('embedded' in f) return `hidden inside ${f.embedded}: use \`carve ${f.embedded}\``
+  const ino = l.inoOf[f.path]
+  if (!ino) return `file ${f.path}`
+  const p = l.disk.path(ino)
+  return l.disk.inode(ino).deleted ? `deleted file, inode ${ino} (was ${p}): \`fls -r -d /\` then \`icat ${ino}\`` : `live file ${p}: just tag it`
+}
+
 /** Only depends on the case and which evidence ids the trainee has already tagged. */
-export const evidenceBlock = (c: Case, found: Set<string>) =>
-  memo(evCache, `${c.id}:${foundSig(found)}`, () =>
-    c.evidence
+export const evidenceBlock = (l: Loaded, found: Set<string>) =>
+  memo(evCache, `${l.c.id}:${foundSig(found)}`, () =>
+    l.c.evidence
       .map((e) => {
-        const how = 'carve' in e.find ? 'inode wiped: only `carve` finds it' : 'embedded' in e.find ? `hidden inside ${e.find.embedded}: use \`carve ${e.find.embedded}\`` : e.label.includes('deleted') ? `deleted file at ${e.find.path}: fls -d then icat` : `live file ${e.find.path}: just tag it`
+        const how = howToGet(l, e.find)
         return `- [${found.has(e.id) ? 'ALREADY TAGGED' : 'NOT FOUND YET'}] ${e.label}. Event: ${e.event}. True time ${e.t}. How to get it: ${how}. Correct time source: ${e.timeSource}`
       })
       .join('\n'),
   )
 
 /** Cached per case, mode and found set, so the answer key is not re-serialised on every turn. */
-export const buildSystem = (c: Case, found: Set<string>, debrief: boolean) =>
-  memo(sysCache, `${c.id}:${debrief ? 'debrief' : 'guide'}:${foundSig(found)}`, () =>
+export const buildSystem = (l: Loaded, found: Set<string>, debrief: boolean) => {
+  const c = l.c
+  return memo(sysCache, `${c.id}:${debrief ? 'debrief' : 'guide'}:${foundSig(found)}`, () =>
     [
       'You are the mentor inside Carve, a digital-forensics training game. Everything is fictional.',
       'The trainee may be a complete beginner who knows no forensics or Linux. Be friendly, plain-spoken and practical.',
       `Case "${c.title}" (${c.difficulty}). Brief: ${c.brief.join(' ')}`,
       `Terminal commands available: ${TOOLS}. Recovered files live under /recovered and are named <inode>_<name>. Tab completes names.`,
       'How the game works: find evidence (live, deleted, wiped or hidden files), recover it, run tag <file>, then in the Evidence tab drag cards into time order and pick each card\'s true UTC time from its dropdown (or type it manually), then press Submit findings. Tagging a decoy costs 3 points.',
-      `ANSWER KEY (confidential):\n${evidenceBlock(c, found)}\nDecoys (innocent, don't tag): ${c.decoys.map((d) => d.label).join('; ')}`,
+      `ANSWER KEY (confidential):\n${evidenceBlock(l, found)}\nDecoys (innocent, don't tag): ${c.decoys.map((d) => d.label).join('; ')}`,
       debrief
         ? 'The case is over. Write a short debrief (max 140 words): one line on what they did well, then the most important misses and the exact commands that would have found each. You may now reveal everything.'
         : [
@@ -111,6 +124,7 @@ export const buildSystem = (c: Case, found: Set<string>, debrief: boolean) =>
       'Never use em-dashes.',
     ].join('\n\n'),
   )
+}
 
 /** Client text, in a user message and fenced, so it is data the model is told to distrust rather than order. */
 export const buildSession = (s: Session) => {
@@ -127,8 +141,8 @@ export const buildSession = (s: Session) => {
   ].join('\n')
 }
 
-export const buildMessages = (a: { c: Case; found: Set<string>; session: Session; history?: Msg[]; question?: string; summary?: string; debrief: boolean }): Msg[] => {
-  const system = buildSystem(a.c, a.found, a.debrief)
+export const buildMessages = (a: { l: Loaded; found: Set<string>; session: Session; history?: Msg[]; question?: string; summary?: string; debrief: boolean }): Msg[] => {
+  const system = buildSystem(a.l, a.found, a.debrief)
   if (a.debrief) return [{ role: 'system', content: system }, { role: 'user', content: `The case is over. My results:\n${scrub(a.summary, 2000)}\n\n${buildSession(a.session)}` }]
   // Client assistant turns are dropped: they are unreviewable text in the mentor's own voice, so a hostile
   // client could use them to talk the real system message out of its instructions.
@@ -173,8 +187,9 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   // The browser cannot know which sha is evidence, so it sends what it tagged and this maps those shas onto evidence
   // ids using the key. `found` is gone from the wire: accepting it would let a client claim a clean board.
   const onBoard = new Set(arr<unknown>(ctx.shas).filter((x): x is string => typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)).slice(0, 60))
-  const found = new Set((await keyOf(c)).key.evidence.filter((e) => onBoard.has(e.sha)).map((e) => e.id))
-  const messages = buildMessages({ c, found, session: ctx, history: body.history, question: body.question, summary: body.summary, debrief })
+  const l = await keyOf(c)
+  const found = new Set(l.key.evidence.filter((e) => onBoard.has(e.sha)).map((e) => e.id))
+  const messages = buildMessages({ l, found, session: ctx, history: body.history, question: body.question, summary: body.summary, debrief })
 
   // Cost guard: a daily USD budget tracked in KV from per-call cost. Over budget the mentor keeps working on
   // the free Workers AI path instead of spending more, and says so in the response.
