@@ -98,18 +98,22 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
       onOpen: (t) => setSelected(t),
       onTag: (t, sha) => {
         if (tagsRef.current.some((x) => x.sha === sha)) return C.amber('Already on the evidence board (same SHA-256).')
-        const cands = candidates(disk, t)
+        const tag: Tag = { sha, name: t.path.split('/').pop()!, source: t.source, candidates: candidates(disk, t), t: null }
         // The ref decides the message and the updater decides the state. An `added` flag read straight after
         // setTags would always be false, because React runs the updater during render, not at call time, and a
-        // genuinely new tag would be reported as a duplicate.
-        setTags((ts) => (ts.some((x) => x.sha === sha) ? ts : [...ts, { sha, name: t.path.split('/').pop()!, source: t.source, candidates: cands, t: null }]))
+        // genuinely new tag would be reported as a duplicate. The ref is advanced here too, so a pasted run of
+        // several tag lines sees each earlier tag before React has rendered it.
+        tagsRef.current = [...tagsRef.current, tag]
+        setTags((ts) => (ts.some((x) => x.sha === sha) ? ts : [...ts, tag]))
         // The tab is left alone on purpose: yanking the trainee out of a Mentor answer mid-sentence was worse than
         // making them notice. The terminal line below says it landed, and the live region says it for screen readers.
-        setNote(`Tagged ${t.path}. ${tags.length + 1} item(s) on the evidence board.`)
+        setNote(`Tagged ${t.path}. ${tagsRef.current.length} item(s) on the evidence board.`)
         return C.green(`Tagged ${t.path}\nsha256 ${sha}\n`) + C.dim('Placed on the evidence timeline. Drag it into order and pick its true timestamp.')
       },
     }),
-    [disk, tags.length],
+    // Only the disk. The Terminal is rebuilt whenever ctx changes, and a new ctx starts with cwd '/' and an empty
+    // /recovered, so depending on tags here wiped the whole session (screen, cwd, recovered files) on every tag.
+    [disk],
   )
   const exec = useCallback((cmd: string) => setInject((p) => ({ cmd, n: (p?.n ?? 0) + 1 })), [])
 
