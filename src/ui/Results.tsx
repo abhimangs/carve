@@ -258,7 +258,8 @@ export default function Results({
             )}
             <div aria-live="polite" className="mt-2 text-xs">
               {postNote?.recorded && postNote.rank && <span className="text-ok">Posted. You are #{postNote.rank} on this case.</span>}
-              {postNote && !postNote.recorded && <span className="text-mute">Your best run for this name is already on the board, so this one was not added.</span>}
+              {postNote && !postNote.recorded && postNote.rank !== null && <span className="text-mute">Your best run for this name is already on the board, so this one was not added.</span>}
+              {postNote && !postNote.recorded && postNote.rank === null && <span className="text-mute">Scored, but {result.total} is below the top 20 on this case, so it was not added.</span>}
               {postErr && <span className="text-bad">{postErr}</span>}
             </div>
             <ol aria-busy={board === null} className="mt-3 space-y-1 font-mono text-sm">
