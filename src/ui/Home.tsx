@@ -7,6 +7,7 @@ import { W } from '../score'
 import { Difficulty } from './bits'
 import BlockMap from './BlockMap'
 import CommandRef from './CommandRef'
+import ScoreExample from './ScoreExample'
 import Techniques from './Techniques'
 
 type Preview = { shot: number; rows: { ino: number; path: string; when: string; realloc: boolean }[]; img: string; bytes: string }
@@ -215,18 +216,17 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
         <section id="how" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1fr]">
           <div>
             <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">How a case plays</h2>
-            <dl className="mt-8 space-y-7">
-              {[
-                ['Investigate', 'fls, istat, icat, carve, strings, exif and hexdump against raw bytes. Clicking in the explorer runs the same command in the terminal, so you learn the tool.'],
-                ['Tag and order', 'Tagged artifacts are identified by SHA-256. Drag them into order and decide which timestamp to trust.'],
-                ['Debrief', 'See the true timeline, where each correct time comes from, and an AI mentor review of your investigation.'],
-              ].map(([t, d]) => (
-                <div key={t}>
-                  <dt className="font-semibold">{t}</dt>
-                  <dd className="mt-1.5 max-w-[60ch] leading-relaxed text-mute">{d}</dd>
-                </div>
+            <ol className="mt-8 space-y-7">
+              {STEPS.map(([t, d], i) => (
+                <li key={t} className="grid grid-cols-[2rem_1fr] gap-3">
+                  <span className="font-mono text-sm text-amber">{String(i + 1).padStart(2, '0')}</span>
+                  <div>
+                    <h3 className="font-semibold">{t}</h3>
+                    <p className="mt-1.5 max-w-[60ch] leading-relaxed text-mute">{d}</p>
+                  </div>
+                </li>
               ))}
-            </dl>
+            </ol>
           </div>
           <div className="grid grid-cols-2 gap-px self-start overflow-hidden rounded-md border border-line bg-line">
             {(
@@ -234,7 +234,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
                 [String(W.recovery), 'Recovery', 'evidence found'],
                 [String(W.order), 'Ordering', 'event pairs in true order'],
                 [String(W.time), 'Timestamps', `true UTC time within ${W.tolerance} s`],
-                [String(W.precision), 'Precision', `−${W.decoy} per decoy tagged`],
+                [String(W.precision), 'Precision', 'evidence over everything tagged'],
               ] as const
             ).map(([n, t, d]) => (
               <div key={t} className="bg-panel p-6">
@@ -244,11 +244,33 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
               </div>
             ))}
             <p className="col-span-2 bg-panel px-6 pb-5 text-sm text-faint">
-              Asking the mentor costs {W.question} points, revealing a written hint costs {W.hint}. Grading happens on
-              the server, so the score you see is the score that counts.
+              Then −{W.decoy} per decoy tagged, −{W.hint} per written hint and −{W.question} per mentor question. Grading
+              happens on the server, so the score you see is the score that counts.
             </p>
           </div>
         </section>
+
+        <section id="scoring" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
+          <div>
+            <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Scoring, in full</h2>
+            <p className="mt-3 max-w-[60ch] leading-relaxed text-mute">
+              Every rule exists to reward real forensic reasoning and make guessing a losing strategy. The numbers below
+              come from the same constants the grader uses.
+            </p>
+            <dl className="mt-8 space-y-6">
+              {RULES.map(([t, d]) => (
+                <div key={t}>
+                  <dt className="font-semibold">{t}</dt>
+                  <dd className="mt-1.5 max-w-[60ch] leading-relaxed text-mute">{d}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="lg:pt-12">
+            <ScoreExample />
+          </div>
+        </section>
+
         <section id="inside" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber">Inside the image</p>
@@ -304,6 +326,22 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
 
 const IMAGE_KIB = (NBLOCKS * BS) / 1024
 
+const STEPS: [title: string, body: string][] = [
+  ['Read the brief', 'Who is involved, what is alleged, and any timezone you need to know. Everything else has to come out of the image.'],
+  ['Investigate', 'A terminal, a file explorer and a hex and metadata viewer, side by side. Clicking in the explorer types the real command into the terminal, so the mouse teaches the keyboard.'],
+  ['Recover and tag', 'icat and carve save what you find to /recovered. tag hashes a file with SHA-256 and pins it to the evidence board; the server matches evidence by that hash, so what you name a file does not matter.'],
+  ['Order and timestamp', 'Drag the cards into the order things happened. For each one, pick the time you trust from the fields Carve found in it (inode MACB and $FN times, EXIF, docx and zip times, history epochs), or type one in UTC.'],
+  ['Submit and debrief', 'The server grades the run. You get the true timeline, where each correct time comes from and why it matters, the decoys you fell for, an AI mentor review, and a place on the leaderboard.'],
+]
+
+const RULES: [title: string, body: string][] = [
+  [`Recovery, ${W.recovery} points`, `Split evenly across the evidence items. An item counts when a file with exactly its SHA-256 is on your board, so a partial or wrong recovery does not.`],
+  [`Timeline order, ${W.order} points`, `Every pair of evidence items is a question: which came first? A pair only scores once both items are recovered and placed, and every pair stays in the denominator, so ordering two files cannot earn the full ${W.order}.`],
+  [`Timestamp accuracy, ${W.time} points`, `Split across the items. A time scores if it is within ±${W.tolerance} s of the truth and was read from a field the case names. A plausible time from the wrong field earns nothing; a time you type yourself is judged on the clock alone.`],
+  [`Precision, ${W.precision} points`, `Evidence found divided by everything on your board that the case knows about. Each decoy also costs a flat ${W.decoy} on top, so a decoy on the board always costs more than leaving it off.`],
+  ['Help', `Each written hint costs ${W.hint} and each answered mentor question costs ${W.question}. The server counts them itself, per case and per day, so the penalty cannot be under-reported. The total never drops below 0.`],
+]
+
 /** What each layer of the image leaves for an examiner, and the command that reads it. */
 const LAYERS: [title: string, body: string, cmd: string][] = [
   ['Deleting a file is mostly bookkeeping', 'The directory entry goes and the bitmap bits are cleared, but the inode and its data blocks stay exactly where they were. The inode still knows its name and parent, so the full path can be rebuilt.', 'fls -r -d /'],
@@ -317,6 +355,7 @@ const LAYERS: [title: string, body: string, cmd: string][] = [
 const SECTIONS: [id: string, label: string][] = [
   ['cases', 'Cases'],
   ['how', 'How it works'],
+  ['scoring', 'Scoring'],
   ['inside', 'Inside the image'],
   ['techniques', 'Techniques'],
   ['commands', 'Commands'],
