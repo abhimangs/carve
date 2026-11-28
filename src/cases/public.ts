@@ -14,7 +14,7 @@ export { CASE_META, type CaseMeta }
 
 export type Loaded = { meta: CaseMeta; disk: Disk }
 
-/** The image bytes are immutable for a given case id, so they are safe to cache forever. */
+/** Fetched on every case open; the server answers 304 when the image has not changed (see public/_headers). */
 export async function loadImage(id: string): Promise<Loaded> {
   const meta = CASE_META.find((m) => m.id === id)
   if (!meta) throw new Error(`unknown case id: ${id}`)

@@ -11,8 +11,10 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Not immutable: the URLs carry no content hash, and an image that changes after a case edit must reach returning
+# visitors, or their recovered SHA-256s stop matching the server's answer key. Revalidating costs one 304.
 /cases/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=0, must-revalidate
 
 /
   Cache-Control: no-cache
