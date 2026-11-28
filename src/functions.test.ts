@@ -1,6 +1,7 @@
 // Drives the real Pages Functions with an in-memory KV and a stub AI binding. The Workers types are not
 // loaded here (tests are excluded from both tsconfigs), so the handlers are called through `any`.
 import { describe, expect, test } from 'bun:test'
+import * as HINT from '../functions/api/hint'
 import * as LB from '../functions/api/leaderboard'
 import * as MENTOR from '../functions/api/mentor'
 import { CASES, loadCase } from './cases'
@@ -101,5 +102,31 @@ describe('mentor budget', () => {
     } finally {
       globalThis.fetch = real
     }
+  })
+})
+
+describe('hints', () => {
+  test('in order: reveal, refetch for free, jump ahead gets 409 with the count', async () => {
+    const { env, store } = mkEnv()
+    const ip = '192.0.2.50'
+    const h = (index: number) => call(HINT.onRequestPost, env, req('/api/hint', { caseId: 'insider', index }, ip))
+    expect((await h(0)).status).toBe(200)
+    expect((await h(0)).status).toBe(200) // already paid: free
+    const ahead = await h(3)
+    expect(ahead.status).toBe(409)
+    expect(ahead.body.seen).toBe(1)
+    expect((await h(1)).status).toBe(200)
+    expect([...store].find(([k]) => k.startsWith('hints:'))?.[1]).toBe('2')
+    expect((await h(99)).status).toBe(400) // past the end is the only 400
+  })
+
+  test('refetching a paid hint does not use up the daily quota', async () => {
+    const { env } = mkEnv()
+    const ip = '192.0.2.51'
+    expect((await call(HINT.onRequestPost, env, req('/api/hint', { caseId: 'insider', index: 0 }, ip))).status).toBe(200)
+    const dailyKey = (store: Map<string, string>) => [...store].find(([k]) => k.startsWith('rl:hint:d:'))?.[1]
+    expect(dailyKey((env.LEADERBOARD as unknown as { store: Map<string, string> }).store)).toBe('1')
+    await call(HINT.onRequestPost, env, req('/api/hint', { caseId: 'insider', index: 0 }, ip))
+    expect(dailyKey((env.LEADERBOARD as unknown as { store: Map<string, string> }).store)).toBe('1')
   })
 })

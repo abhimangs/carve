@@ -43,13 +43,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     return fail('hint_bad_index', { ip, caseId: c.id, index: i, len: c.hints.length }, json({ error: 'bad request' }, 400))
 
   if (await limited(env, request, 'hint', PER_MIN)) return fail('hint_rate_limited', { ip, caseId: c.id, scope: 'minute' }, json({ error: 'too many hints, try again later' }, 429))
-  if (await limitedDaily(env, request, 'hint', PER_DAY)) return fail('hint_rate_limited', { ip, caseId: c.id, scope: 'day' }, json({ error: 'too many hints, try again later' }, 429))
 
   // Sequential only. Asking for an index you already paid for is free, which is what lets a restored session refetch
   // its hints without paying twice, but jumping ahead to index 3 first would dodge three of the five penalties.
+  // Out of order is a 409 that says how far this counter has got, not a 400: the client is usually ahead because the
+  // UTC day or its IP changed, and a 400 here used to read as "no more hints" and lock the panel for the session.
   const key = `hints:${c.id}:${ip}:${dayStamp()}`
   const seen = await count(env, key)
-  if (i > seen) return fail('hint_out_of_order', { ip, caseId: c.id, index: i, seen }, json({ error: 'bad request' }, 400))
+  if (i > seen) return fail('hint_out_of_order', { ip, caseId: c.id, index: i, seen }, json({ error: 'hint out of order', seen }, 409))
+  // Only a new reveal counts toward the daily cap; refetching a paid hint is free in points and in quota.
+  if (i === seen && (await limitedDaily(env, request, 'hint', PER_DAY))) return fail('hint_rate_limited', { ip, caseId: c.id, scope: 'day' }, json({ error: 'too many hints, try again later' }, 429))
   // Counted before the hint goes out and inside its own try, so a KV failure costs the counter, never the hint.
   if (i === seen) await bump(env, key)
   log('hint_revealed', { ip, caseId: c.id, index: i, repeat: i < seen })

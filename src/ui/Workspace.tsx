@@ -11,7 +11,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowUp, CaretDown, CaretRight, CircleHalf, DotsSixVertical, DownloadSimple, Lightbulb, Timer as TimerIcon, X } from '@phosphor-icons/react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ApiError, askMentor, fetchHint, type MentorCtx } from '../api'
+import { ApiError, askMentor, hintAt, type MentorCtx } from '../api'
 import { LB_MAX_MS } from '../board'
 import type { Loaded } from '../cases/public'
 import { type Candidate, type Tag, candidates, describe } from '../evidence'
@@ -25,7 +25,9 @@ import Crash from './Crash'
 import Terminal from './Terminal'
 
 type Chat = { q: string; a: string }[]
-type Saved = { tags: Tag[]; shown: number; started: number; chat: Chat }
+/** `hintText` keeps the revealed hints, indexed like the server's, so a restored session does not have to refetch them
+ *  (each refetch used to count against the per-IP hint rate limit). Older saves without it are refetched in order. */
+type Saved = { tags: Tag[]; shown: number; started: number; chat: Chat; hintText?: (string | null)[] }
 const STALE_MS = LB_MAX_MS // a restored session older than the server's own time cap would be rejected
 const load = (id: string): Saved | null => {
   try {
@@ -51,7 +53,9 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
   const init = useMemo(() => load(c.id), [c.id])
   const [tags, setTags] = useState<Tag[]>(init?.tags ?? [])
   const [shown, setShown] = useState(init?.shown ?? 0)
-  const [hints, setHints] = useState<string[]>([])
+  const [hints, setHints] = useState<(string | null)[]>(() => (init?.hintText ?? []).slice(0, init?.shown ?? 0))
+  const [hintBusy, setHintBusy] = useState(false)
+  const revealing = useRef(false)
   const [hintErr, setHintErr] = useState<string | null>(null)
   const [noHints, setNoHints] = useState(false)
   const [chat, setChat] = useState<Chat>((init?.chat ?? []).slice(-20))
@@ -69,24 +73,32 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
   const [tab, setTab] = useState<'evidence' | 'mentor' | 'brief'>('brief')
   const [note, setNote] = useState('')
 
-  useEffect(() => save(c.id, { tags, shown, started, chat }), [c.id, tags, shown, started, chat])
+  useEffect(() => save(c.id, { tags, shown, started, chat, hintText: hints }), [c.id, tags, shown, started, chat, hints])
 
-  // A restored session remembers how many hints were revealed, but the text lives on the server now, so refetch it.
-  // Re-reading an index below the counter is free on the server, so this does not inflate the help penalty.
+  // Sessions saved before hint text was kept remember only how many hints were revealed, so fetch the missing text.
+  // In order, never in parallel: the server serves index i only once it has counted i reveals, and Promise.all used to
+  // lose every hint after the first whenever its counter was behind. Re-reading an index already paid for is free.
   const restored = useRef(false)
   useEffect(() => {
-    if (restored.current || !shown || hints.length) return
+    const missing = Array.from({ length: shown }, (_, i) => i).filter((i) => typeof hints[i] !== 'string')
+    if (restored.current || !missing.length) return
     restored.current = true
     let dead = false
-    Promise.all(Array.from({ length: shown }, (_, i) => fetchHint(c.id, i).then((r) => r.hint).catch(() => null)))
-      .then((got) => {
-        if (!dead) setHints(got.filter((x): x is string => x !== null))
-      })
-      .catch(() => undefined)
+    ;(async () => {
+      for (const i of missing) {
+        const text = await hintAt(c.id, i).catch(() => null)
+        if (dead) return
+        setHints((h) => {
+          const next = [...h]
+          next[i] = text
+          return next
+        })
+      }
+    })().catch(() => undefined)
     return () => {
       dead = true
     }
-  }, [c.id, shown, hints.length])
+  }, [c.id, shown, hints])
 
   const ctx = useMemo<Ctx>(
     () => ({
@@ -167,14 +179,28 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
   )
 
   const revealHint = async () => {
+    // A second click while the first request is out used to fetch the same index twice, show it as hints 1 and 2,
+    // charge 10 points on screen for one counted hint, and then lock the panel with a 400 on the next reveal.
+    if (revealing.current) return
+    revealing.current = true
+    setHintBusy(true)
     setHintErr(null)
+    const i = shown
     try {
-      const { hint } = await fetchHint(c.id, shown)
-      setHints((h) => [...h, hint])
-      setShown((s) => s + 1)
+      const hint = await hintAt(c.id, i)
+      setHints((h) => {
+        const next = [...h]
+        next[i] = hint
+        return next
+      })
+      setShown((s) => Math.max(s, i + 1))
     } catch (e) {
-      if (e instanceof ApiError && e.status === 400) return setNoHints(true)
-      setHintErr(e instanceof Error ? e.message : 'Could not reach the server for a hint.')
+      // 400 is the only "no more hints": an index past the end. Anything else is worth retrying.
+      if (e instanceof ApiError && e.status === 400) setNoHints(true)
+      else setHintErr(e instanceof Error ? e.message : 'Could not reach the server for a hint.')
+    } finally {
+      revealing.current = false
+      setHintBusy(false)
     }
   }
 
@@ -272,6 +298,7 @@ export default function Workspace({ loaded, onExit, onSubmit }: { loaded: Loaded
                     shown={shown}
                     hintErr={hintErr}
                     noHints={noHints}
+                    hintBusy={hintBusy}
                     onRetryHint={() => setHintErr(null)}
                     onHint={revealHint}
                     chat={chat}
@@ -681,6 +708,7 @@ const Mentor = memo(function Mentor({
   shown,
   hintErr,
   noHints,
+  hintBusy,
   onRetryHint,
   onHint,
   chat,
@@ -688,10 +716,11 @@ const Mentor = memo(function Mentor({
   onAsk,
 }: {
   caseId: string
-  hints: string[]
+  hints: (string | null)[]
   shown: number
   hintErr: string | null
   noHints: boolean
+  hintBusy: boolean
   onRetryHint: () => void
   onHint: () => void
   chat: Chat
@@ -742,10 +771,10 @@ const Mentor = memo(function Mentor({
         </button>
         {hintsOpen && (
           <div className="mt-3 space-y-2">
-            {hints.map((h, i) => (
+            {Array.from({ length: shown }, (_, i) => hints[i]).map((h, i) => (
               <div key={i} className="rounded-md border border-line bg-bg px-3 py-2 text-[13px] leading-relaxed text-mute">
                 <span className="mr-1.5 font-mono text-[11px] text-amber">{i + 1}.</span>
-                <Md s={h} inline />
+                {typeof h === 'string' ? <Md s={h} inline /> : <span className="text-faint">{h === null ? 'Could not load this hint. Reopen the case to try again.' : 'Loading…'}</span>}
               </div>
             ))}
             {hintErr && (
@@ -756,8 +785,8 @@ const Mentor = memo(function Mentor({
                 </button>
               </div>
             )}
-            <button onClick={onHint} disabled={noHints} className="w-full rounded-md border border-amber/40 py-1.5 text-xs text-amber hover:bg-amber/10 disabled:opacity-60">
-              {noHints ? 'No more hints for this case' : `Reveal hint ${shown + 1} (−${W.hint} pts)`}
+            <button onClick={onHint} disabled={noHints || hintBusy} aria-busy={hintBusy} className="w-full rounded-md border border-amber/40 py-1.5 text-xs text-amber hover:bg-amber/10 disabled:opacity-60">
+              {noHints ? 'No more hints for this case' : hintBusy ? 'Revealing…' : `Reveal hint ${shown + 1} (−${W.hint} pts)`}
             </button>
           </div>
         )}

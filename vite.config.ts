@@ -159,7 +159,7 @@ function carveDevApi(): Plugin {
           // Sequential only, like the real endpoint: you may re-read what you already paid for, but you cannot jump
           // ahead to index 3 and dodge the counter.
           const seen = reveals.get(c.id) ?? 0
-          if (i > seen) return json(res, { error: 'bad request' }, 400)
+          if (i > seen) return json(res, { error: 'hint out of order', seen }, 409)
           if (i === seen) reveals.set(c.id, seen + 1)
           console.error(JSON.stringify({ event: 'hint_revealed', at: Date.now(), caseId: c.id, ip: 'local', index: i, dev: true }))
           return json(res, { hint: c.hints[i], index: i })

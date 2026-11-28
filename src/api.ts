@@ -7,10 +7,13 @@ export type { PostResult, Row } from './board'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** The parsed JSON error body, for endpoints that explain themselves (a 409 from /api/hint carries `seen`). */
+  data: Record<string, unknown>
+  constructor(status: number, message: string, data: Record<string, unknown> = {}) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    this.data = data
   }
 }
 
@@ -21,8 +24,8 @@ const post = async (path: string, body: unknown, ms: number) => {
   } catch {
     throw new ApiError(0, 'Could not reach the server. Check your connection.')
   }
-  const data = (await r.json().catch(() => ({}))) as { error?: string }
-  if (!r.ok) throw new ApiError(r.status, data.error || `Server returned ${r.status}`)
+  const data = (await r.json().catch(() => ({}))) as { error?: string } & Record<string, unknown>
+  if (!r.ok) throw new ApiError(r.status, data.error || `Server returned ${r.status}`, data)
   return data
 }
 
@@ -40,6 +43,20 @@ export const askMentor = (body: { caseId: string; mode: 'hint' | 'debrief'; ques
   post('/api/mentor', body, 35000) as Promise<{ answer: string; via: string; degraded?: boolean }>
 
 export const fetchHint = (caseId: string, index: number) => post('/api/hint', { caseId, index }, 10_000) as Promise<{ hint: string; index: number }>
+
+/** Fetch hint `index`. When the server has counted fewer reveals than this session has (a new UTC day or IP, or a lost
+ *  KV write), it answers 409 with its own count, and the missing indices are fetched in order first so its counter,
+ *  which is what the leaderboard grades, matches the penalty the trainee is shown. */
+export async function hintAt(caseId: string, index: number): Promise<string> {
+  try {
+    return (await fetchHint(caseId, index)).hint
+  } catch (e) {
+    const seen = e instanceof ApiError && e.status === 409 ? e.data.seen : undefined
+    if (typeof seen !== 'number' || !Number.isInteger(seen) || seen < 0 || seen >= index) throw e
+    for (let k = seen; k < index; k++) await fetchHint(caseId, k)
+    return (await fetchHint(caseId, index)).hint
+  }
+}
 
 export const getBoard = async (caseId: string) => {
   const r = await fetch(`/api/leaderboard?case=${encodeURIComponent(caseId)}`, { signal: AbortSignal.timeout(8000) })
