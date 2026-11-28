@@ -2,7 +2,7 @@
 
 A practice tool for recovering deleted files, analysing metadata and rebuilding forensic timelines. Built for CS-01: *Deleted-File & Metadata Recovery Trainer*.
 
-**Live:** https://carve-a3h.pages.dev
+**Live:** https://carve-forensics.pages.dev
 
 ## Why it's not a mock
 
