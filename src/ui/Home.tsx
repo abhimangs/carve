@@ -5,6 +5,7 @@ import { fmtTime } from '../fs/bytes'
 import { BS, NBLOCKS } from '../fs/reader'
 import { W } from '../score'
 import { Difficulty } from './bits'
+import BlockMap from './BlockMap'
 
 type Preview = { shot: number; rows: { ino: number; path: string; when: string; realloc: boolean }[]; img: string; bytes: string }
 
@@ -246,6 +247,29 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             </p>
           </div>
         </section>
+        <section id="inside" className="mx-auto grid max-w-7xl scroll-mt-20 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.1fr]">
+          <div>
+            <p className="font-mono text-xs uppercase tracking-[0.2em] text-amber">Inside the image</p>
+            <h2 className="mt-4 text-2xl font-semibold tracking-tight md:text-3xl">Every case is a real disk, down to the byte</h2>
+            <p className="mt-4 max-w-[60ch] leading-relaxed text-mute">
+              CarveFS is a small ext-style filesystem: {NBLOCKS} blocks of {BS} bytes. The map is drawn from the same image file
+              the workspace opens, by reading its bitmap and every inode's block pointers. Nothing about it is stored separately.
+            </p>
+            <dl className="mt-8 space-y-6">
+              {LAYERS.map(([t, d, cmd]) => (
+                <div key={t}>
+                  <dt className="font-semibold">{t}</dt>
+                  <dd className="mt-1.5 max-w-[60ch] leading-relaxed text-mute">
+                    {d} <code className="whitespace-nowrap rounded bg-raised px-1.5 py-0.5 font-mono text-[12.5px] text-amber">{cmd}</code>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+          <div className="lg:pt-10">
+            <BlockMap />
+          </div>
+        </section>
       </main>
 
       <footer className="mx-auto flex max-w-7xl items-center gap-2 border-t border-line px-6 py-8 text-sm text-faint">
@@ -257,10 +281,20 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
 
 const IMAGE_KIB = (NBLOCKS * BS) / 1024
 
+/** What each layer of the image leaves for an examiner, and the command that reads it. */
+const LAYERS: [title: string, body: string, cmd: string][] = [
+  ['Deleting a file is mostly bookkeeping', 'The directory entry goes and the bitmap bits are cleared, but the inode and its data blocks stay exactly where they were. The inode still knows its name and parent, so the full path can be rebuilt.', 'fls -r -d /'],
+  ['Recovery follows the inode', 'As long as nothing has reused the blocks, reading them through the old block pointers gives back the whole file, byte for byte.', 'icat <inode>'],
+  ['Later writes reuse freed blocks', 'A new file can be allocated onto a deleted one. The old inode still points at those blocks, so you get a partial file with somebody else\'s bytes in the middle.', 'istat <inode>'],
+  ['A wiped inode leaves only the data', 'With the inode zeroed there is no name, no size and no timestamps. Signature carving finds the file by its header and footer bytes instead.', 'carve'],
+]
+
+
 /** In-page sections, in page order. The nav renders straight from this list. */
 const SECTIONS: [id: string, label: string][] = [
   ['cases', 'Cases'],
   ['how', 'How it works'],
+  ['inside', 'Inside the image'],
 ]
 
 const bestOf = (id: string) => {
