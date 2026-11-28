@@ -73,7 +73,7 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             <h1 className="mt-5 text-4xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
               Recover what was deleted. <span className="text-mute">Prove what happened.</span>
             </h1>
-            <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-mute">Real disk images built in your browser. Recover deleted files, expose forged timestamps, rebuild the timeline, get scored.</p>
+            <p className="mt-6 max-w-[46ch] text-lg leading-relaxed text-mute">Real byte-level disk images, opened right in your browser. Recover deleted files, expose forged timestamps, rebuild the timeline, get scored.</p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <button
                 onClick={() => onStart(CASE_META[0]!)}
