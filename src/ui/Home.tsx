@@ -6,6 +6,7 @@ import { BS, NBLOCKS } from '../fs/reader'
 import { W } from '../score'
 import { Difficulty } from './bits'
 import BlockMap from './BlockMap'
+import Techniques from './Techniques'
 
 type Preview = { shot: number; rows: { ino: number; path: string; when: string; realloc: boolean }[]; img: string; bytes: string }
 
@@ -270,6 +271,17 @@ export default function Home({ onStart, busy, error, onDismissError }: { onStart
             <BlockMap />
           </div>
         </section>
+        <section id="techniques" className="mx-auto max-w-7xl scroll-mt-20 px-6 py-16">
+          <h2 className="text-2xl font-semibold tracking-tight md:text-3xl">Nine techniques, three per case</h2>
+          <p className="mt-3 max-w-[68ch] leading-relaxed text-mute">
+            The cases are ordered so each one adds a layer: first reading what deletion leaves, then what overwriting and
+            wiping take away, then what a suspect did on purpose to mislead you. These are the moves an examiner uses on
+            real NTFS and ext4 volumes, scaled down to an image small enough to read by hand.
+          </p>
+          <div className="mt-10">
+            <Techniques />
+          </div>
+        </section>
       </main>
 
       <footer className="mx-auto flex max-w-7xl items-center gap-2 border-t border-line px-6 py-8 text-sm text-faint">
@@ -295,6 +307,7 @@ const SECTIONS: [id: string, label: string][] = [
   ['cases', 'Cases'],
   ['how', 'How it works'],
   ['inside', 'Inside the image'],
+  ['techniques', 'Techniques'],
 ]
 
 const bestOf = (id: string) => {
